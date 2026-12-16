@@ -36,13 +36,31 @@ async function dishPage(w, h, zoomSteps, waitMs) {
     d.innerHTML = `<div style="font-style:italic;font-size:104px;line-height:1">${name}</div><div style="font-family:system-ui,Segoe UI,sans-serif;font-size:36px;color:#bfe3ea;margin-top:14px">${tagline}</div>`;
     document.body.appendChild(d);
   }, { name: CONFIG.APP_NAME, tagline: CONFIG.TAGLINE });
-  await page.screenshot({ path: 'app/img/og-image.png' });
+  await page.screenshot({ path: 'app/img/og-image.jpg', type: 'jpeg', quality: 88 });
   await page.context().close();
 }
 
 // Icons
 {
-  const page = await dishPage(512, 512, 5, 7000);
+  const page = await dishPage(512, 512, 0, 6000);
+  // Wait until a creature drifts into the middle, then zoom in on it.
+  await page.waitForFunction(() => {
+    const s = window.__specks, a = s.sample(s.count);
+    const W = Math.sqrt(1.2), c = W / 2;
+    let near = 0;
+    for (let i = 0; i < a.length; i += 2) if (Math.hypot(a[i] - c, a[i + 1] - c) < 0.045) near++;
+    return near > 45;
+  }, null, { timeout: 60000, polling: 50 });
+  const spot = await page.evaluate(() => {
+    const s = window.__specks, a = s.sample(s.count);
+    const W = Math.sqrt(1.2), c = W / 2;
+    let sx = 0, sy = 0, k = 0;
+    for (let i = 0; i < a.length; i += 2) if (Math.hypot(a[i] - c, a[i + 1] - c) < 0.07) { sx += a[i]; sy += a[i + 1]; k++; }
+    return { x: (sx / k / W) * 512, y: (sy / k / W) * 512 };
+  });
+  await page.mouse.move(spot.x, spot.y);
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -150);
+  await page.waitForTimeout(250);
   await page.screenshot({ path: 'app/img/icon-maskable-512.png' });
   await page.evaluate(() => {
     const d = document.createElement('div');

@@ -12,7 +12,7 @@ test('frame rate with 4x CPU slowdown', async ({ page, browserName }, info) => {
   const samples = [];
   for (let i = 0; i < 6; i++) {
     await page.waitForTimeout(1000);
-    samples.push(await page.evaluate(() => ({ fps: window.__specks.fps, count: window.__specks.count })));
+    samples.push(await page.evaluate(() => ({ fps: Math.round(window.__specks.fps * 10) / 10, count: window.__specks.count, dpr: window.__specks.dpr })));
   }
   const gpu = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');

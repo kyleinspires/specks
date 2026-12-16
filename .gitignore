@@ -3,3 +3,9 @@ dist/
 test-results/
 playwright-report/
 .DS_Store
+test-shots/contact*/
+test-shots/*.json
+test-shots/*.log
+test-shots/cand*.png
+test-shots/f7*.png
+test-shots/look-*.png

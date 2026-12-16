@@ -2,7 +2,7 @@
 
 Read SPECKS_SPEC.md before doing anything.
 
-Current phase: 4. Sharing, offline, link previews, pages (phases 1 to 3 done).
+Current phase: 7. Publish to GitHub Pages (phases 1 to 6 done; all local checks pass).
 
 Phases:
 1. Setup

@@ -39,7 +39,8 @@ for (const file of files) {
   if (rel === 'sw.js') continue; // written last
   writeFileSync(dest, data);
   hash.update(rel).update(data);
-  assets.push('./' + rel);
+  // Big images only used by link previews and app installs are not saved for offline use.
+  if (!/^img\/(og-image|icon-512|icon-maskable)/.test(rel)) assets.push('./' + rel);
 }
 const version = hash.digest('hex').slice(0, 12);
 const sw = readFileSync(join(src, 'sw.js'), 'utf8')

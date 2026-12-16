@@ -15,13 +15,13 @@
 import { genesToParams } from './genes.js';
 import { mulberry32 } from './rng.js';
 
-export const WORLD_AREA = 2;          // the dish's area in world units
-export const DENSITY = 1500;          // specks per unit of area (at full count)
+export const WORLD_AREA = 1.2;        // the dish's area in world units
+export const DENSITY = 2500;          // specks per unit of area (at full count)
 export const MAX_PARTICLES = 12000;
 const BETA = 0.3;                     // inside this share of the reach, specks push apart
 const FORCE = 9;                      // overall strength of attraction
 const JIGGLE = 0.06;                  // random jiggle strength
-const MAX_SPEED = 1.6;                // world units per second
+const MAX_SPEED = 0.9;                // world units per second
 
 export function worldSizeForAspect(aspect, area = WORLD_AREA) {
   // aspect = width / height

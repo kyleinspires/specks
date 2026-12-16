@@ -19,3 +19,9 @@ Small choices made without asking, one line each.
 - Clips are 8 seconds, MP4 where the browser can make it, otherwise WebM. Standard clips are 480p, "HD clip export" is 720p (unlocked in version 1).
 - "Extra species slots" means more than 6 species. "Creature packs" means the Founder species pack in My Collection.
 - Sound is a soft drone that follows the species, plus gentle plucks on touch. Off by default.
+- Dish density is 2,500 specks per unit of area (3,000 specks in an area of 1.2). Denser dishes grew bigger, fuller creatures than the first try.
+- Top speed is capped so fast "comets" do not streak across the whole screen.
+- If frames are slow, the app first draws at slightly lower sharpness, and only then removes specks. This keeps at least 2,500 specks on weaker phones.
+- First-visit dish: "Vitrovora undulata" (glowing cells that spin in place). Picked by eye from the 16 founders. It is also the calm pick for reduced motion.
+- The Chromium tests use the computer's real graphics card. Without it, Chromium draws in software on the CPU, which is not how a phone works.
+- The link preview image is a JPEG and is not saved for offline use, to keep the first visit small.

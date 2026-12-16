@@ -38,6 +38,7 @@ const view = {
 const timeScale = reducedMotion ? 0.6 : 1;
 
 let canvas, renderer, sim, dpr = 1, cssW = 1, cssH = 1;
+let dprCap = 2; // drawing sharpness; lowered first if frames are slow
 const sound = new Sound();
 const clip = new Clip();
 
@@ -121,7 +122,7 @@ async function backgroundWork() {
 function sizeCanvas() {
   cssW = window.innerWidth;
   cssH = window.innerHeight;
-  dpr = Math.min(2, window.devicePixelRatio || 1);
+  dpr = Math.min(dprCap, window.devicePixelRatio || 1);
   const w = Math.max(2, Math.round(cssW * dpr));
   const h = Math.max(2, Math.round(cssH * dpr));
   if (canvas.width !== w || canvas.height !== h) {
@@ -291,7 +292,12 @@ function adapt() {
   if (warm < 2 || clip.active) return;
   if (app.fps < 48) slowSeconds++;
   else slowSeconds = 0;
-  if (slowSeconds >= 2 && app.count > MIN_COUNT) {
+  if (slowSeconds >= 2 && dprCap > 1 && (window.devicePixelRatio || 1) > 1.05) {
+    // Slow: first draw at a slightly lower sharpness, which is hard to notice.
+    dprCap = dprCap > 1.6 ? 1.5 : 1;
+    sizeCanvas();
+    slowSeconds = 0;
+  } else if (slowSeconds >= 2 && app.count > MIN_COUNT) {
     app.count = Math.max(MIN_COUNT, Math.round(app.count * 0.88));
     sim.setCount(app.count);
     slowSeconds = 0;
@@ -1102,6 +1108,7 @@ function init() {
     get code() { return app.code; },
     get renderer() { return renderer.kind; },
     get halfFloat() { return !!renderer.halfFloat; },
+    get dpr() { return dpr; },
     get queue() { return newQueue.length; },
     get isHome() { return app.isHome; },
     sample(k = 50) { const out = []; for (let i = 0; i < k; i++) out.push(sim.x[i], sim.y[i]); return out; },

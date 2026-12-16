@@ -201,28 +201,30 @@ function pickWord(list, h) { return list[h % list.length]; }
 export function fieldNote(f, genes) {
   const h = hashBytes(genesToBytes(genes), 77);
   let adj;
-  if (f.speed < 0.7) adj = pickWord(['Calm', 'Sleepy', 'Patient'], h);
-  else if (f.speed < 1.6) adj = pickWord(['Gentle', 'Easygoing', 'Slow'], h);
-  else if (f.speed < 3.5) adj = pickWord(['Restless', 'Busy', 'Curious'], h);
-  else if (f.speed < 7) adj = pickWord(['Fast', 'Lively', 'Quick'], h);
+  if (f.speed < 0.45) adj = pickWord(['Calm', 'Sleepy', 'Patient'], h);
+  else if (f.speed < 0.9) adj = pickWord(['Gentle', 'Easygoing', 'Slow'], h);
+  else if (f.speed < 2) adj = pickWord(['Curious', 'Busy', 'Restless'], h);
+  else if (f.speed < 4) adj = pickWord(['Lively', 'Quick', 'Fast'], h);
   else adj = pickWord(['Frantic', 'Wild', 'Darting'], h);
 
   let noun;
-  if (f.coherence > 0.55 && f.asym > 0.45) noun = 'hunters';
-  else if (f.coherence > 0.55) noun = pickWord(['swarms', 'schools'], h >>> 3);
-  else if (f.spin > 0.35) noun = pickWord(['spinners', 'whirls'], h >>> 3);
-  else if (f.meanSize < 30 && f.clusters > 6) noun = 'cells';
-  else if (f.clustered > 0.75) noun = 'colonies';
-  else noun = pickWord(['drifters', 'blooms'], h >>> 3);
+  if (f.coherence > 0.85 && f.speed > 2 && f.asym > 0.6) noun = 'hunters';
+  else if (f.coherence > 0.85 && f.speed > 1) noun = pickWord(['swarms', 'schools'], h >>> 3);
+  else if (f.spin > 0.42) noun = pickWord(['spinners', 'whirls'], h >>> 3);
+  else if (f.meanSize > 90) noun = 'colonies';
+  else if (f.meanSize < 32 && f.clusters > 12) noun = 'cells';
+  else if (f.largest > 0.3) noun = 'blooms';
+  else noun = pickWord(['drifters', 'flocks', 'tribes'], h >>> 3);
 
   let tail;
-  if (f.spin > 0.35 && f.coherence > 0.45) tail = 'that travel in rings';
-  else if (f.spin > 0.35) tail = 'that spin in place';
-  else if (f.coherence > 0.55 && f.asym > 0.45) tail = 'that chase each other';
-  else if (f.clusterSwing > 0.12) tail = f.speed < 1.6 ? 'that slowly divide' : 'that split and merge';
-  else if (f.coherence > 0.45) tail = 'that travel together';
-  else if (f.clusters > 8) tail = 'that gather in small groups';
-  else if (f.change > 0.25) tail = 'that never sit still';
+  if (f.spin > 0.42 && f.coherence > 0.82) tail = 'that travel in rings';
+  else if (f.spin > 0.42) tail = 'that spin in place';
+  else if (f.coherence > 0.85 && f.asym > 0.6) tail = 'that chase each other';
+  else if (f.clusterSwing > 0.2) tail = f.speed < 0.9 ? 'that slowly divide' : 'that split and merge';
+  else if (f.largest > 0.3) tail = 'that crowd together';
+  else if (f.clusters > 14) tail = 'that gather in small groups';
+  else if (f.change > 0.7) tail = 'that never sit still';
+  else if (f.coherence > 0.82) tail = 'that travel together';
   else tail = pickWord(['that wander and regroup', 'that keep to themselves', 'that hold together'], h >>> 5);
   return `${adj} ${noun} ${tail}`;
 }
