@@ -1,0 +1,6 @@
+<!doctype html><body style="margin:0;background:#222;display:flex;flex-wrap:wrap;gap:4px" id=b></body>
+<script>
+const n = +new URLSearchParams(location.search).get('n');
+const dir = new URLSearchParams(location.search).get('dir');
+for (let i = 0; i < n; i++) { const d = document.createElement('div'); d.style.cssText='position:relative'; d.innerHTML = `<img src="${dir}/${String(i).padStart(2,'0')}.png" width=240><b style="position:absolute;left:6px;top:4px;color:#fff;font:bold 20px sans-serif">${i}</b>`; document.getElementById('b').appendChild(d); }
+</script>

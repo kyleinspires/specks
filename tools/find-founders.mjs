@@ -13,20 +13,27 @@ const { mulberry32 } = await imp('rng.js');
 
 const N = +(process.argv[2] || 400);
 const KEEP = +(process.argv[3] || 16);
+const LONG = +(process.argv[5] || 120);
 const rng = mulberry32(+(process.argv[4] || 20261215));
-const found = [];
+const stage1 = [];
 const t0 = Date.now();
 for (let i = 0; i < N; i++) {
   const g = randomGenes(rng);
   const f = evaluate(g);
-  if (f.verdict !== 'alive' || f.score < 0.5) continue;
-  // Confirm with a bigger, longer run so we only keep dishes that stay lively.
-  const f2 = evaluate(g, { count: 2000, steps: 600 });
-  if (f2.verdict !== 'alive') continue;
-  found.push({ g, f: f2, score: Math.min(f.score, f2.score) });
-  if (i % 50 === 0) process.stderr.write(`${i}/${N} found ${found.length} (${((Date.now() - t0) / 1000).toFixed(0)}s)\n`);
+  if (f.verdict === 'alive' && f.score >= 0.5) stage1.push({ g, f });
+  if (i % 200 === 0) process.stderr.write(`stage 1: ${i}/${N}, ${stage1.length} good (${((Date.now() - t0) / 1000).toFixed(0)}s)\n`);
 }
-found.sort((a, b) => b.score - a.score);
+stage1.sort((a, b) => b.f.score - a.f.score || b.f.change - a.f.change);
+// Stage 2: a long run (25 seconds of dish time, at full density) so we only
+// keep dishes that stay lively, not ones that settle into a few quiet lumps.
+const found = [];
+for (const [k, c] of stage1.slice(0, LONG).entries()) {
+  const f2 = evaluate(c.g, { count: 2400, steps: 1500 });
+  if (k % 20 === 0) process.stderr.write(`stage 2: ${k}/${Math.min(LONG, stage1.length)} (${((Date.now() - t0) / 1000).toFixed(0)}s)\n`);
+  if (f2.verdict !== 'alive') continue;
+  found.push({ g: c.g, f: c.f, f2, score: Math.min(c.f.score, f2.score), late: f2.change * Math.min(12, f2.clusters) });
+}
+found.sort((a, b) => b.score - a.score || b.late - a.late);
 
 // Variety: limit how many share the same kind of field note or species count.
 const picked = [];
@@ -54,4 +61,5 @@ ${lines.join('\n')}
 `;
 writeFileSync(join(root, 'app/js/founders.js'), out);
 console.log(out);
-console.log(`searched ${N}, alive and good: ${found.length}, kept ${picked.length}`);
+console.log(`searched ${N}, stage 1 good: ${stage1.length}, stayed lively: ${found.length}, kept ${picked.length}`);
+for (const c of picked) console.log(speciesName(c.g), 'late clusters', c.f2.clusters.toFixed(1), 'change', c.f2.change.toFixed(2), 'speed', c.f2.speed.toFixed(2));

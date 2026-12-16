@@ -4,7 +4,7 @@ import { CONFIG, SHORT_URL } from '../config.js';
 import { Sim, worldSizeForAspect } from './sim.js';
 import { createRenderer } from './render.js';
 import {
-  decodeGenes, encodeGenes, genesColors, cloneGenes, resizeSpecies, mutateGenes, driftGenes,
+  decodeGenes, encodeGenes, genesColors, cloneGenes, resizeSpecies, mutateGenes, driftGenes, randomGenes,
   MIN_SPECIES, MAX_SPECIES, BASE_SPECIES_LIMIT,
 } from './genes.js';
 import { speciesName } from './names.js';
@@ -68,7 +68,6 @@ async function ask(type, data = {}) {
   }
   // No worker support: do the work here (slower, but it works).
   const { evaluate, isGood } = await import('./analyze.js');
-  const { randomGenes } = await import('./genes.js');
   if (type === 'evaluate') { const g = decodeGenes(data.code); return g ? evaluate(g) : null; }
   if (type === 'findNew') {
     const rng = mulberry32(randomSeed());
@@ -184,7 +183,7 @@ function pickStartDish() {
     else if (!firstVisit) f = FOUNDERS[Math.floor(Math.random() * FOUNDERS.length)];
     return { code: f.code, note: f.note, source: 'founder' };
   }
-  return { code: hashCode || 'AQRkMuD6NcjeBxQQ7XtLoJRGlbbS2YCIFy9COhOYwdPZRGkOAAA', source: 'fallback' };
+  return { code: encodeGenes(randomGenes(mulberry32(randomSeed()))), source: 'fallback' };
 }
 
 // ---------------- Showing a dish ----------------
@@ -933,7 +932,7 @@ function fillLab() {
   $('lab-reach').value = g.reach;
   const grid = $('lab-grid');
   grid.innerHTML = '';
-  grid.style.gridTemplateColumns = `repeat(${g.n + 1}, minmax(0, 1fr))`;
+  grid.style.gridTemplateColumns = `28px repeat(${g.n}, minmax(0, 1fr))`;
   const colors = genesColors(g).map((c) => `rgb(${(c[0] * 255) | 0},${(c[1] * 255) | 0},${(c[2] * 255) | 0})`);
   grid.appendChild(document.createElement('span'));
   for (let j = 0; j < g.n; j++) {
@@ -1089,8 +1088,8 @@ function init() {
     else setTimeout(() => updateHomeSeen(startDish.gens), 3000);
   }
   watchHomeDrift();
-  if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
-    navigator.serviceWorker?.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
   // For automated tests. Read-only peeks at what is happening.

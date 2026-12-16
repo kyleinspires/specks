@@ -41,7 +41,7 @@ export function genesEqual(a, b) {
   return encodeGenes(a) === encodeGenes(b);
 }
 
-const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v))) + 0; // "+ 0" turns -0 into 0
 
 // ---------- Link encoding ----------
 
@@ -121,7 +121,7 @@ export function genesToParams(g) {
   const n = g.n;
   const A = new Float32Array(n * n);
   for (let i = 0; i < n * n; i++) A[i] = g.m[i] / 100;
-  const base = 0.05 + 0.06 * (g.reach / 255);
+  const base = 0.06 + 0.07 * (g.reach / 255);
   const R = new Float32Array(n);
   let maxR = 0;
   for (let i = 0; i < n; i++) {
@@ -135,7 +135,7 @@ export function genesToParams(g) {
 }
 
 // Colors as [r,g,b] 0..1 for each species.
-export function hueToRgb(h255, s = 0.85, l = 0.6) {
+export function hueToRgb(h255, s = 0.8, l = 0.6) {
   const h = (h255 / 256) * 360;
   const c = (1 - Math.abs(2 * l - 1)) * s;
   const x = c * (1 - Math.abs(((h / 60) % 2) - 1));

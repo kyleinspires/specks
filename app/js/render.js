@@ -47,7 +47,7 @@ void main() {
   float r2 = dot(p, p);
   if (r2 > 1.0) discard;
   float g = smoothstep(1.0, 0.15, r2);
-  vec3 c = mix(vColor, vec3(1.0), 0.35 * g * g);
+  vec3 c = mix(vColor, vec3(1.0), 0.22 * g * g);
   o = vec4(c * g * uGain, 1.0);
 }`;
 
@@ -84,7 +84,11 @@ out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec3 c = texture(uTex, vUv).rgb * uExposure;
-  c = 1.0 - exp(-c);                       // soft highlights, never harsh white
+  // Soft highlights that keep their color: compress brightness, not hue.
+  float m = max(max(c.r, c.g), c.b);
+  float t = 1.0 - exp(-m);
+  c = m > 1e-5 ? c * (t / m) : c;
+  c += vec3(max(t - 0.82, 0.0)) * 0.6;      // only the very brightest cores lean white
   vec2 q = (vUv - 0.5) * uAspect;
   float vig = smoothstep(1.25, 0.25, length(q));
   vec3 bg = mix(vec3(0.006, 0.012, 0.022), vec3(0.018, 0.04, 0.06), vig);
@@ -233,7 +237,7 @@ export class GLRenderer {
     const core = Math.max(2.2, view.speckSize * ppu);
     const halo = Math.min(this.maxPoint, core * 4.2);
     const energy = view.glow;
-    for (const [prog, size, gain] of [[this.progHalo, halo, 0.16 * energy], [this.progCore, core, 0.5]]) {
+    for (const [prog, size, gain] of [[this.progHalo, halo, 0.13 * energy], [this.progCore, core, 0.42]]) {
       gl.useProgram(prog.p);
       gl.uniform2f(prog.u.uWorld, sim.W, sim.H);
       gl.uniform2f(prog.u.uCenter, view.centerX, view.centerY);
