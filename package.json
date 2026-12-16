@@ -1,0 +1,14 @@
+{
+  "name": "specks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "serve": "node tools/serve.mjs",
+    "test": "node --test tests/unit/ && npx playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "qrcode-generator": "^2.0.4"
+  }
+}

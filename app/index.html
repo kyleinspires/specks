@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{APP_NAME}}: {{TAGLINE}}</title>
+<meta name="description" content="{{DESCRIPTION}}">
+<meta name="theme-color" content="#03070c">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="{{APP_NAME}}">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="canonical" href="{{SITE_URL}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{APP_NAME}}">
+<meta property="og:title" content="{{APP_NAME}}: {{TAGLINE}}">
+<meta property="og:description" content="{{DESCRIPTION}}">
+<meta property="og:url" content="{{SITE_URL}}">
+<meta property="og:image" content="{{SITE_URL}}img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Glowing colored specks forming living clusters on a dark background">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{APP_NAME}}: {{TAGLINE}}">
+<meta name="twitter:description" content="{{DESCRIPTION}}">
+<meta name="twitter:image" content="{{SITE_URL}}img/og-image.png">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="js/sim.js">
+<link rel="modulepreload" href="js/render.js">
+<link rel="modulepreload" href="js/genes.js">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<canvas id="dish" role="img" aria-label="A living dish of glowing specks. Drag to stir. Press and hold to push them away."></canvas>
+<div id="ring" aria-hidden="true"></div>
+
+<header id="top">
+  <div id="title">
+    <h1 id="name">&nbsp;</h1>
+    <p id="note">&nbsp;</p>
+  </div>
+  <div class="tools">
+    <button id="btn-collection" class="icon" type="button" aria-label="My Collection" title="My Collection">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
+    </button>
+    <button id="btn-sound" class="icon" type="button" aria-label="Sound" aria-pressed="false" title="Sound">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="wave" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.7 7.7 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+    </button>
+    <button id="btn-lab" class="icon" type="button" aria-label="The Lab" title="The Lab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3.5h5M10.5 3.5v5.2L5 18.2A1.7 1.7 0 0 0 6.5 20.5h11a1.7 1.7 0 0 0 1.5-2.3l-5.5-9.5V3.5"/><path d="M7.6 14.5h8.8"/></svg>
+    </button>
+    <a id="btn-about" class="icon" href="about.html" aria-label="About and privacy" title="About and privacy">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle class="dot" cx="12" cy="7.8" r="0.6"/></svg>
+    </a>
+  </div>
+</header>
+
+<p id="hint" aria-hidden="true">touch the dish</p>
+
+<nav id="bar" aria-label="Dish actions">
+  <button id="btn-new" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8.5v7M8.5 12h7"/></svg>
+    <span>New</span>
+  </button>
+  <button id="btn-mutate" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5c0 5 10 6 10 11s-10 1-10 6M17 3.5c0 5-10 6-10 11"/><path d="M8.5 7h7M8.5 17h7"/></svg>
+    <span>Mutate</span>
+  </button>
+  <button id="btn-save" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4-6 4v-16a1 1 0 0 1 1-1z"/></svg>
+    <span>Save</span>
+  </button>
+  <button id="btn-share" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.8M8 7.5l4-4 4 4"/><path d="M6.5 11H5.5v9.5h13V11h-1"/></svg>
+    <span>Share</span>
+  </button>
+</nav>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="scrim" hidden></div>
+
+<section id="sheet-share" class="sheet" role="dialog" aria-modal="true" aria-labelledby="share-title" hidden>
+  <div class="sheet-head">
+    <h2 id="share-title">Share this dish</h2>
+    <button class="close" type="button" aria-label="Close">&times;</button>
+  </div>
+  <p class="sub" id="share-name"></p>
+  <div class="share-grid">
+    <div class="share-col">
+      <h3>Link</h3>
+      <input id="share-link" type="text" readonly aria-label="Link to this dish">
+      <div class="row">
+        <button id="btn-copy" class="pill" type="button">Copy link</button>
+        <button id="btn-send-link" class="pill" type="button" hidden>Send link</button>
+      </div>
+      <h3>Video clip</h3>
+      <div id="clip-area">
+        <button id="btn-clip" class="pill wide" type="button">Make an 8 second clip</button>
+        <div id="clip-progress" hidden><div class="track"><div class="fill"></div></div><span>Recording...</span></div>
+        <div id="clip-result" hidden>
+          <div id="clip-preview"></div>
+          <div class="row">
+            <button id="btn-send-clip" class="pill" type="button">Send clip</button>
+            <button id="btn-save-clip" class="pill" type="button">Save to device</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="share-col qr-col">
+      <h3>QR code</h3>
+      <div id="qr" role="img" aria-label="QR code for the link to this dish"></div>
+      <p class="small">Let a friend scan it with their camera.</p>
+    </div>
+  </div>
+</section>
+
+<section id="sheet-collection" class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="col-title" hidden>
+  <div class="sheet-head">
+    <h2 id="col-title">My Collection</h2>
+    <button class="close" type="button" aria-label="Close">&times;</button>
+  </div>
+  <p class="small" id="col-help">Tap a dish to open it. Press and hold for more.</p>
+  <div id="col-grid" class="grid"></div>
+  <p id="col-empty" class="small" hidden>Nothing saved yet. Tap Save to keep a dish here.</p>
+  <h2 id="founders-title" class="section">Founder species</h2>
+  <div id="founders-grid" class="grid"></div>
+</section>
+
+<section id="sheet-options" class="sheet" role="dialog" aria-modal="true" aria-labelledby="opt-title" hidden>
+  <div class="sheet-head">
+    <h2 id="opt-title">Dish</h2>
+    <button class="close" type="button" aria-label="Close">&times;</button>
+  </div>
+  <div class="stack">
+    <button id="opt-open" class="pill wide" type="button">Open</button>
+    <button id="opt-home" class="pill wide" type="button">Make this my home dish</button>
+    <button id="opt-delete" class="pill wide danger" type="button">Delete</button>
+  </div>
+</section>
+
+<section id="sheet-lab" class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="lab-title" hidden>
+  <div class="sheet-head">
+    <h2 id="lab-title">The Lab</h2>
+    <button class="close" type="button" aria-label="Close">&times;</button>
+  </div>
+  <div class="lab-row">
+    <span class="lab-label" id="lab-species-label">Species</span>
+    <div class="stepper" role="group" aria-labelledby="lab-species-label">
+      <button id="lab-species-minus" class="pill round" type="button" aria-label="Fewer species">&minus;</button>
+      <output id="lab-species">4</output>
+      <button id="lab-species-plus" class="pill round" type="button" aria-label="More species">+</button>
+    </div>
+  </div>
+  <label class="lab-row"><span class="lab-label">Specks <output id="lab-count-out"></output></span>
+    <input id="lab-count" type="range" min="500" max="8000" step="100"></label>
+  <label class="lab-row"><span class="lab-label">Friction</span>
+    <input id="lab-friction" type="range" min="0" max="255" step="1"></label>
+  <label class="lab-row"><span class="lab-label">Reach</span>
+    <input id="lab-reach" type="range" min="0" max="255" step="1"></label>
+  <div class="lab-row col">
+    <span class="lab-label">Attraction grid</span>
+    <p class="small">Row is the speck that feels it. Blue pulls closer, orange pushes away. Tap a square to change it.</p>
+    <div id="lab-grid" role="grid" aria-label="Attraction grid"></div>
+    <div class="row"><button id="lab-shuffle" class="pill" type="button">Shuffle grid</button></div>
+  </div>
+</section>
+
+<section id="sheet-away" class="sheet" role="dialog" aria-modal="true" aria-labelledby="away-title" hidden>
+  <div class="sheet-head">
+    <h2 id="away-title">While you were away</h2>
+    <button class="close" type="button" aria-label="Close">&times;</button>
+  </div>
+  <p id="away-text" class="lead"></p>
+  <div class="before-after">
+    <figure><img id="away-before" alt="Your home dish before"><figcaption>Before</figcaption></figure>
+    <figure><canvas id="away-after" width="160" height="160" role="img" aria-label="Your home dish now"></canvas><figcaption>Now</figcaption></figure>
+  </div>
+  <div class="row"><button class="pill wide close-btn" type="button">See it live</button></div>
+</section>
+
+<noscript><p class="noscript">This toy needs JavaScript turned on.</p></noscript>
+</body>
+</html>

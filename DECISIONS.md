@@ -1,0 +1,21 @@
+# Decisions
+
+Small choices made without asking, one line each.
+
+- The site source lives in `app/`. A tiny build step (`node tools/build.mjs`) copies it to `dist/` and fills in the name and address from `app/config.js`. GitHub builds it automatically on every push, so renaming is still one edit.
+- No bundled fonts: the device's own fonts are used (Georgia-style italic for species names). Zero font downloads.
+- The dish wraps around at the edges (no walls), so specks never pile up against a rim.
+- Extra life: a faint random jiggle (like heat) so dishes never freeze solid, and a soft speed limit so nothing explodes.
+- Every speck pushes away from very close neighbors, whatever its species, so specks never stack on one point.
+- Each species has its own reach (65 to 100 percent of the dish's base reach), stored in the genes.
+- The dish is always the same area. Phones and computers show the same amount of dish, shaped to the screen.
+- About 3,000 specks by default. It drops automatically (never below 1,000) if the frame rate falls under 48.
+- Links use the part after `#` to carry genes, so the genes are never even sent to the web server.
+- A species name's first word comes from the dish's seed and species count, so mutated children keep their parent's first name.
+- The home dish moves one generation every 20 minutes. Each step is a tiny nudge to one number in its attraction grid.
+- When opening the site with no link: the home dish if there is one, otherwise the best founder on a first visit and a random founder after that.
+- With "reduce motion" turned on in the device settings, the dish runs at 60 percent speed with shorter trails, and starts on the calmest founder.
+- Long-press on a saved dish opens a small menu (Open, Make home dish, Delete). Delete has an Undo.
+- Clips are 8 seconds, MP4 where the browser can make it, otherwise WebM. Standard clips are 480p, "HD clip export" is 720p (unlocked in version 1).
+- "Extra species slots" means more than 6 species. "Creature packs" means the Founder species pack in My Collection.
+- Sound is a soft drone that follows the species, plus gentle plucks on touch. Off by default.

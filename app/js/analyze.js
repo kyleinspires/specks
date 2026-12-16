@@ -1,0 +1,228 @@
+// Quietly runs a small hidden dish to measure how it behaves.
+// Used to reject boring dishes and to write each dish's field note.
+
+import { Sim, DENSITY } from './sim.js';
+import { genesToParams } from './genes.js';
+import { mulberry32, hashBytes } from './rng.js';
+import { genesToBytes } from './genes.js';
+
+export const TEST_COUNT = 800;
+export const TEST_STEPS = 330;
+const DT = 1 / 60;
+
+export function evaluate(genes, { count = TEST_COUNT, steps = TEST_STEPS, keepPositions = false } = {}) {
+  const side = Math.sqrt(count / DENSITY);
+  const sim = new Sim({ width: side, height: side, count, genes, seed: genes.seed });
+  const p = genesToParams(genes);
+  const samples = [];
+  const warm = Math.floor(steps * 0.4);
+  const every = Math.max(1, Math.floor((steps - warm) / 10));
+  let prevDense = null;
+  for (let s = 1; s <= steps; s++) {
+    sim.step(DT);
+    if (s > warm && (s - warm) % every === 0) {
+      const m = measure(sim, p.baseReach, prevDense);
+      prevDense = m.dense;
+      samples.push(m);
+    }
+  }
+  const f = summarize(samples, genes);
+  f.score = scoreFeatures(f);
+  f.verdict = verdict(f);
+  f.note = fieldNote(f, genes);
+  if (keepPositions) f.positions = { x: sim.x.slice(0, sim.n), y: sim.y.slice(0, sim.n), sp: sim.sp.slice(0, sim.n), W: sim.W, H: sim.H };
+  return f;
+}
+
+function measure(sim, reach, prevDense) {
+  const n = sim.n, W = sim.W, H = sim.H;
+  const cell = reach * 0.5;
+  const gx = Math.max(4, Math.floor(W / cell)), gy = Math.max(4, Math.floor(H / cell));
+  const cells = gx * gy;
+  const counts = new Int32Array(cells);
+  const cellOf = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const cx = Math.min(gx - 1, (sim.x[i] / W * gx) | 0);
+    const cy = Math.min(gy - 1, (sim.y[i] / H * gy) | 0);
+    const c = cy * gx + cx;
+    cellOf[i] = c;
+    counts[c]++;
+  }
+  const mean = n / cells;
+  const thresh = Math.max(3, mean * 2.5);
+  const dense = new Uint8Array(cells);
+  let clustered = 0;
+  for (let c = 0; c < cells; c++) if (counts[c] >= thresh) { dense[c] = 1; clustered += counts[c]; }
+
+  // Connected groups of crowded cells = clusters ("creatures").
+  const comp = new Int32Array(cells).fill(-1);
+  const sizes = [];
+  const stack = [];
+  for (let c = 0; c < cells; c++) {
+    if (!dense[c] || comp[c] >= 0) continue;
+    const id = sizes.length;
+    let size = 0;
+    comp[c] = id;
+    stack.push(c);
+    while (stack.length) {
+      const k = stack.pop();
+      size += counts[k];
+      const kx = k % gx, ky = (k / gx) | 0;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        if (!ox && !oy) continue;
+        const nx = (kx + ox + gx) % gx, ny = (ky + oy + gy) % gy;
+        const nk = ny * gx + nx;
+        if (dense[nk] && comp[nk] < 0) { comp[nk] = id; stack.push(nk); }
+      }
+    }
+    sizes.push(size);
+  }
+  const minSize = 8;
+  const big = sizes.filter((s) => s >= minSize);
+  const largest = big.length ? Math.max(...big) : 0;
+
+  // Motion inside each cluster: does it travel together, does it spin?
+  const nc = sizes.length;
+  const sx = new Float64Array(nc), sy = new Float64Array(nc), svx = new Float64Array(nc), svy = new Float64Array(nc), cnt = new Float64Array(nc);
+  const refx = new Float64Array(nc).fill(NaN), refy = new Float64Array(nc).fill(NaN);
+  let speedSum = 0;
+  for (let i = 0; i < n; i++) {
+    const vx = sim.vx[i], vy = sim.vy[i];
+    speedSum += Math.hypot(vx, vy);
+    const id = comp[cellOf[i]];
+    if (id < 0) continue;
+    let px = sim.x[i], py = sim.y[i];
+    if (Number.isNaN(refx[id])) { refx[id] = px; refy[id] = py; }
+    // unwrap around the cluster's first speck
+    let dx = px - refx[id]; if (dx > W / 2) dx -= W; else if (dx < -W / 2) dx += W;
+    let dy = py - refy[id]; if (dy > H / 2) dy -= H; else if (dy < -H / 2) dy += H;
+    sx[id] += dx; sy[id] += dy; svx[id] += vx; svy[id] += vy; cnt[id]++;
+  }
+  let coh = 0, spin = 0, wsum = 0;
+  const ang = new Float64Array(nc), angNorm = new Float64Array(nc), spd = new Float64Array(nc);
+  for (let i = 0; i < n; i++) {
+    const id = comp[cellOf[i]];
+    if (id < 0 || cnt[id] < minSize) continue;
+    let dx = sim.x[i] - refx[id]; if (dx > W / 2) dx -= W; else if (dx < -W / 2) dx += W;
+    let dy = sim.y[i] - refy[id]; if (dy > H / 2) dy -= H; else if (dy < -H / 2) dy += H;
+    const rx = dx - sx[id] / cnt[id], ry = dy - sy[id] / cnt[id];
+    const vx = sim.vx[i] - svx[id] / cnt[id], vy = sim.vy[i] - svy[id] / cnt[id];
+    ang[id] += rx * vy - ry * vx;
+    angNorm[id] += Math.hypot(rx, ry) * Math.hypot(vx, vy);
+    spd[id] += Math.hypot(sim.vx[i], sim.vy[i]);
+  }
+  for (let id = 0; id < nc; id++) {
+    if (cnt[id] < minSize) continue;
+    const w = cnt[id];
+    const meanV = Math.hypot(svx[id], svy[id]) / w;
+    const meanS = spd[id] / w;
+    coh += (meanS > 1e-6 ? meanV / meanS : 0) * w;
+    spin += (angNorm[id] > 1e-9 ? Math.abs(ang[id]) / angNorm[id] : 0) * w;
+    wsum += w;
+  }
+
+  // How much the crowded areas changed since the last look.
+  let change = 0;
+  if (prevDense) {
+    let inter = 0, uni = 0;
+    for (let c = 0; c < cells; c++) {
+      const a = prevDense[c], b = dense[c];
+      if (a || b) uni++;
+      if (a && b) inter++;
+    }
+    change = uni ? 1 - inter / uni : 0;
+  }
+
+  return {
+    dense,
+    clustered: clustered / n,
+    clusters: big.length,
+    largest: n ? largest / n : 0,
+    meanSize: big.length ? big.reduce((a, b) => a + b, 0) / big.length : 0,
+    speed: speedSum / n / reach, // in reaches per second
+    coherence: wsum ? coh / wsum : 0,
+    spin: wsum ? spin / wsum : 0,
+    change: prevDense ? change : null,
+  };
+}
+
+function avg(arr) { return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0; }
+
+function summarize(samples, genes) {
+  const pick = (k) => samples.map((s) => s[k]).filter((v) => v !== null && v !== undefined);
+  const clusters = pick('clusters');
+  const meanClusters = avg(clusters);
+  const varClusters = avg(clusters.map((c) => (c - meanClusters) ** 2));
+  const n = genes.n;
+  let asym = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) asym += Math.abs(genes.m[i * n + j] - genes.m[j * n + i]);
+  asym /= (n * (n - 1)) / 2 * 100;
+  return {
+    clustered: avg(pick('clustered')),
+    clusters: meanClusters,
+    clusterSwing: meanClusters > 0 ? Math.sqrt(varClusters) / meanClusters : 0,
+    largest: avg(pick('largest')),
+    meanSize: avg(pick('meanSize')),
+    speed: avg(pick('speed')),
+    coherence: avg(pick('coherence')),
+    spin: avg(pick('spin')),
+    change: avg(pick('change')),
+    asym,
+  };
+}
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+// Score: lively movement and several distinct clusters.
+export function scoreFeatures(f) {
+  const sCluster = clamp01((f.clustered - 0.25) / 0.35);
+  const sCount = clamp01(f.clusters / 7);
+  const sLump = clamp01((0.7 - f.largest) / 0.4);
+  const sMove = clamp01((f.speed - 0.25) / 1.2) * (f.speed > 14 ? clamp01((22 - f.speed) / 8) : 1);
+  const sChange = clamp01((f.change - 0.02) / 0.2);
+  return sCluster * sCount * sLump * sMove * (0.35 + 0.65 * sChange);
+}
+
+export function verdict(f) {
+  if (f.clustered < 0.25) return 'gas';
+  if (f.largest > 0.7 || f.clusters < 1.5) return 'lump';
+  if (f.speed < 0.25 || f.change < 0.02) return 'frozen';
+  return 'alive';
+}
+
+export function isGood(f, min = 0.15) {
+  return f.verdict === 'alive' && f.score >= min;
+}
+
+// ---------- Field notes ----------
+
+function pickWord(list, h) { return list[h % list.length]; }
+
+export function fieldNote(f, genes) {
+  const h = hashBytes(genesToBytes(genes), 77);
+  let adj;
+  if (f.speed < 0.7) adj = pickWord(['Calm', 'Sleepy', 'Patient'], h);
+  else if (f.speed < 1.6) adj = pickWord(['Gentle', 'Easygoing', 'Slow'], h);
+  else if (f.speed < 3.5) adj = pickWord(['Restless', 'Busy', 'Curious'], h);
+  else if (f.speed < 7) adj = pickWord(['Fast', 'Lively', 'Quick'], h);
+  else adj = pickWord(['Frantic', 'Wild', 'Darting'], h);
+
+  let noun;
+  if (f.coherence > 0.55 && f.asym > 0.45) noun = 'hunters';
+  else if (f.coherence > 0.55) noun = pickWord(['swarms', 'schools'], h >>> 3);
+  else if (f.spin > 0.35) noun = pickWord(['spinners', 'whirls'], h >>> 3);
+  else if (f.meanSize < 30 && f.clusters > 6) noun = 'cells';
+  else if (f.clustered > 0.75) noun = 'colonies';
+  else noun = pickWord(['drifters', 'blooms'], h >>> 3);
+
+  let tail;
+  if (f.spin > 0.35 && f.coherence > 0.45) tail = 'that travel in rings';
+  else if (f.spin > 0.35) tail = 'that spin in place';
+  else if (f.coherence > 0.55 && f.asym > 0.45) tail = 'that chase each other';
+  else if (f.clusterSwing > 0.12) tail = f.speed < 1.6 ? 'that slowly divide' : 'that split and merge';
+  else if (f.coherence > 0.45) tail = 'that travel together';
+  else if (f.clusters > 8) tail = 'that gather in small groups';
+  else if (f.change > 0.25) tail = 'that never sit still';
+  else tail = pickWord(['that wander and regroup', 'that keep to themselves', 'that hold together'], h >>> 5);
+  return `${adj} ${noun} ${tail}`;
+}
