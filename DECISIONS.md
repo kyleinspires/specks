@@ -2,7 +2,7 @@
 
 Small choices made without asking, one line each.
 
-- The site source lives in `app/`. A tiny build step (`node tools/build.mjs`) copies it to `dist/` and fills in the name and address from `app/config.js`. GitHub builds it automatically on every push, so renaming is still one edit.
+- The site source lives in `app/`. A tiny build step (`node tools/build.mjs`) copies it to `dist/` and fills in the name and address from `app/config.js`. `npm run publish` builds and pushes the result to the `gh-pages` branch, which GitHub Pages serves.
 - No bundled fonts: the device's own fonts are used (Georgia-style italic for species names). Zero font downloads.
 - The dish wraps around at the edges (no walls), so specks never pile up against a rim.
 - Extra life: a faint random jiggle (like heat) so dishes never freeze solid, and a soft speed limit so nothing explodes.
@@ -25,3 +25,4 @@ Small choices made without asking, one line each.
 - First-visit dish: "Vitrovora undulata" (glowing cells that spin in place). Picked by eye from the 16 founders. It is also the calm pick for reduced motion.
 - The Chromium tests use the computer's real graphics card. Without it, Chromium draws in software on the CPU, which is not how a phone works.
 - The link preview image is a JPEG and is not saved for offline use, to keep the first visit small.
+- Publishing uses a `gh-pages` branch pushed from this computer, not a GitHub Actions workflow, because the GitHub login on this PC is not allowed to add workflow files. A ready workflow is saved in `tools/github-pages-workflow.yml` for later. To rename the app: edit `app/config.js`, then run `npm run publish`.

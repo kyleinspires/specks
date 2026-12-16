@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "serve": "node tools/serve.mjs",
+    "publish": "node tools/publish.mjs",
     "test": "node --test tests/unit/ && npx playwright test"
   },
   "devDependencies": {
