@@ -1,0 +1,16 @@
+{
+  "name": "Specks",
+  "short_name": "Specks",
+  "description": "Touch a dish of glowing specks that come alive. Every dish is a new species you can name, save, and send to a friend.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#03070c",
+  "theme_color": "#03070c",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
