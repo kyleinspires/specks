@@ -2,7 +2,7 @@
 
 Read SPECKS_SPEC.md before doing anything.
 
-Current phase: 7. Publish to GitHub Pages (phases 1 to 6 done; all local checks pass).
+Current phase: 8. Done. Final report written to REPORT.md. Next: Round 2 only if Kyle sends notes (see section 10 of the spec).
 
 Phases:
 1. Setup
