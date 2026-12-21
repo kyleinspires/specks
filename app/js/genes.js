@@ -13,7 +13,7 @@
 //          Dishes from old links have none.
 
 import { mulberry32, randomSeed } from './rng.js';
-import { DNA_SIZE, D, mutateDna, crossDna, planOf, traits } from './creatures.js';
+import { DNA_SIZE, D, mutateDna, crossDna, planOf, traits, lookGap } from './creatures.js';
 import { POOL } from './pool.js';
 
 export const MIN_SPECIES = 3;
@@ -245,6 +245,37 @@ export function livingGenes(rng = mulberry32(randomSeed()), opts = {}) {
   return g;
 }
 
+// A big, visible change: borrow genes from another evolved ancestor, then keep
+// trying until the grown body really looks different. Now and then the creature
+// turns into another body plan altogether.
+function boldMutant(dna, colors, rng) {
+  const plan = planOf(dna);
+  let best = dna, bestGap = -1;
+  for (let t = 0; t < 16; t++) {
+    let next;
+    if (rng() < 0.25) {
+      next = newKind((plan + 1 + Math.floor(rng() * 4)) % 5, rng);
+      next[D.COLOR_A] = dna[D.COLOR_A]; // still recognizable by its color
+    } else {
+      const own = pool()[plan];
+      next = mutateDna(crossDna(dna, own[Math.floor(rng() * own.length)], rng), rng, 0.15, 40).slice();
+      next[D.PLAN] = dna[D.PLAN];
+      if (rng() < 0.4) next[D.COLOR_B] = Math.floor(rng() * 256);
+    }
+    const gap = lookGap(dna, next, colors);
+    if (gap > bestGap) { bestGap = gap; best = next; }
+    if (gap > 1.1) break;
+  }
+  return best;
+}
+
+// Let creatures move in to a classic dish. The same dish always gets the same ones.
+export function addCreatures(g0) {
+  const g = cloneGenes(g0);
+  if (!g.c.length) g.c = livingGenes(mulberry32((g.seed ^ 0x6c1fe) >>> 0)).c;
+  return g;
+}
+
 // A small genetic change. The child keeps its parent's colors and seed.
 export function mutateGenes(parent, rng = mulberry32(randomSeed()), strength = 1) {
   const g = cloneGenes(parent);
@@ -262,13 +293,10 @@ export function mutateGenes(parent, rng = mulberry32(randomSeed()), strength = 1
   if (rng() < 0.2) g.f = clampInt(g.f + (rng() - 0.5) * 40 * strength, 30, 230);
   if (rng() < 0.2) g.reach = clampInt(g.reach + (rng() - 0.5) * 40 * strength, 20, 230);
   if (g.c.length) {
-    // One or two kinds of creature change shape or habits enough to notice.
-    const hits = 1 + Math.floor(rng() * 2);
-    for (let h = 0; h < hits; h++) {
-      const k = Math.floor(rng() * g.c.length), plan = g.c[k][D.PLAN];
-      g.c[k] = mutateDna(g.c[k], rng, 0.28 * strength, 42).slice();
-      if (rng() > 0.1) g.c[k][D.PLAN] = plan; // a whole new body plan is rare
-    }
+    // Two or three kinds of creature change enough to see at a glance.
+    const order = g.c.map((_, k) => k).sort(() => rng() - 0.5);
+    const hits = 2 + Math.floor(rng() * 2);
+    for (const k of order.slice(0, hits)) g.c[k] = boldMutant(g.c[k], g.n, rng);
   }
   g.gen = Math.min(65535, g.gen + 1);
   return g;

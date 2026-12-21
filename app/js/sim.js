@@ -15,11 +15,11 @@
 // Newer dishes also hold creatures: bodies made of joined specks (life.js).
 // Dishes from old links have none, and run exactly as they always did.
 
+import { WORLD_AREA } from './world.js';
 import { genesToParams } from './genes.js';
 import { mulberry32 } from './rng.js';
 import { Life } from './life.js';
 
-export const WORLD_AREA = 1.2;        // the dish's area in world units
 export const DENSITY = 2500;          // specks per unit of area (at full count)
 export const MAX_PARTICLES = 12000;
 const BETA = 0.3;                     // inside this share of the reach, specks push apart
@@ -69,6 +69,7 @@ export class Sim {
     this.feed = new Uint8Array(MAX_PARTICLES);
     this.slot = new Int16Array(MAX_PARTICLES);
     this.soft = new Float32Array(MAX_PARTICLES);
+    this.flare = new Float32Array(MAX_PARTICLES); // a short burst of light after a tap
     this.meal = new Int32Array(MAX_MEALS); // pairs: a mouth, and what it touched
     this.meals = 0;
     this.life = null;
@@ -81,7 +82,8 @@ export class Sim {
   }
 
   // Apply genes. reseed=true scatters fresh specks from the genes' seed.
-  setGenes(genes, { reseed = false, count = this.n } = {}) {
+  // bold=true lets creatures change shape right away, using nearby loose specks.
+  setGenes(genes, { reseed = false, count = this.n, bold = false } = {}) {
     const p = genesToParams(genes);
     const speciesChanged = !this.params || p.n !== this.params.n;
     this.genes = genes;
@@ -110,6 +112,7 @@ export class Sim {
       this.size.fill(1);
       this.feed.fill(0);
       this.soft.fill(0);
+      this.flare.fill(0);
       this.charge.fill(1);
       this.meals = 0;
       this.life = null;
@@ -123,7 +126,12 @@ export class Sim {
         if (this.sp[i] >= this.S || rng() < 1 / this.S) this.sp[i] = Math.floor(rng() * this.S);
       }
     }
-    if (!reseed && this.life) this.life.reshape(genes.c);
+    if (!reseed && this.life) this.life.reshape(genes.c, bold);
+    else if (!reseed && genes.c.length) {
+      this.life = new Life(this);
+      this.life.seed(genes.c, genes.seed);
+      for (const c of this.life.list) c.glow = 1.6;
+    }
   }
 
   _setupGrid() {
@@ -418,7 +426,7 @@ export class Sim {
     const tool = this.tool;
     const useTool = tool.active;
     const tr = tool.radius, tr2 = tr * tr, hw = W * 0.5, hh = H * 0.5;
-    const own = this.own;
+    const own = this.own, flare = this.flare, id = this.id;
     for (let i = 0; i < n; i++) {
       // Bodies feel the water in their own way (life.js), so they skip the plain friction.
       const keep = own[i] ? 1 : fr, shake = own[i] ? 0 : jig;
@@ -434,15 +442,15 @@ export class Sim {
           const d = Math.sqrt(d2);
           const w = 1 - d / tr;
           if (tool.mode === 'push') {
-            const s = 5.5 * w * dt;
+            const s = 17 * w * dt;
             u += (dx / d) * s;
             v += (dy / d) * s;
           } else {
             // pull toward the finger and stir along with it
-            const s = 2.2 * w * dt;
+            const s = (tool.mode === 'hover' ? 0.5 : 4.5) * w * dt;
             u -= (dx / d) * s;
             v -= (dy / d) * s;
-            const blend = Math.min(1, 9 * w * dt);
+            const blend = Math.min(1, (tool.mode === 'hover' ? 5 : 22) * w * dt);
             u += (tool.vx - u) * blend;
             v += (tool.vy - v) * blend;
           }
@@ -456,6 +464,7 @@ export class Sim {
       }
       vx[i] = u;
       vy[i] = v;
+      if (flare[id[i]] > 0) flare[id[i]] -= dt * 0.9;
       let px = x[i] + u * dt;
       let py = y[i] + v * dt;
       if (px < 0) px += W; else if (px >= W) px -= W;
@@ -464,6 +473,41 @@ export class Sim {
       x[i] = px >= W ? 0 : px;
       y[i] = py >= H ? 0 : py;
     }
+  }
+
+  // A tap: a shower of fresh, glowing food bursts out from one point. The specks
+  // come from all over the dish, so nothing is added.
+  burst(px, py, want = 110) {
+    const loose = [];
+    for (let i = 0; i < this.n; i++) if (!this.own[i]) loose.push(i);
+    const count = Math.min(want, Math.floor(loose.length * 0.4));
+    const rng = this.noise;
+    for (let k = 0; k < count; k++) {
+      const pick = k + Math.floor(rng() * (loose.length - k));
+      const i = loose[pick];
+      loose[pick] = loose[k];
+      const a = rng() * Math.PI * 2, r = 0.012 + 0.03 * Math.sqrt(rng()), v = 0.35 + 0.55 * rng();
+      this.x[i] = (px + Math.cos(a) * r + this.W) % this.W;
+      this.y[i] = (py + Math.sin(a) * r + this.H) % this.H;
+      this.vx[i] = Math.cos(a) * v;
+      this.vy[i] = Math.sin(a) * v;
+      const id = this.id[i];
+      this.charge[id] = 1;
+      this.flare[id] = 1 + 0.6 * rng();
+    }
+    // The splash also lights up and jolts whatever is close by.
+    for (let i = 0; i < this.n; i++) {
+      let dx = this.x[i] - px; dx -= Math.round(dx / this.W) * this.W;
+      let dy = this.y[i] - py; dy -= Math.round(dy / this.H) * this.H;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.16 || d < 1e-5) continue;
+      const w = 1 - d / 0.16;
+      this.vx[i] += (dx / d) * w * 0.5;
+      this.vy[i] += (dy / d) * w * 0.5;
+      const id = this.id[i];
+      this.flare[id] = Math.max(this.flare[id], w);
+    }
+    if (this.life) this.life.call(px, py, 1, 4);
   }
 
   // Average speed per species (for sound) and overall.

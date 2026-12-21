@@ -14,7 +14,7 @@ test('Mutate makes a related but different dish', async ({ page }) => {
   expect(after.name).not.toBe(before.name);
   expect(after.name.split(' ')[0]).toBe(before.name.split(' ')[0]); // same genus: related
   const rel = await page.evaluate(async ([a, b]) => {
-    const { decodeGenes } = await import('./js/genes.js');
+    const { decodeGenes } = await import(window.__specks.base + 'genes.js');
     const p = decodeGenes(a), c = decodeGenes(b);
     let changed = 0;
     for (let i = 0; i < p.m.length; i++) if (p.m[i] !== c.m[i]) changed++;
@@ -42,8 +42,8 @@ test('New never gives a frozen or empty dish in 50 tries', async ({ page }) => {
     seen.add(code);
     // Independent check: run the dish's own hidden test and look at the live dish.
     const v = await page.evaluate(async (c) => {
-      const { decodeGenes } = await import('./js/genes.js');
-      const { evaluate } = await import('./js/analyze.js');
+      const { decodeGenes } = await import(window.__specks.base + 'genes.js');
+      const { evaluate } = await import(window.__specks.base + 'analyze.js');
       const f = evaluate(decodeGenes(c));
       return { verdict: f.verdict, count: window.__specks.count };
     }, code);

@@ -29,19 +29,20 @@
 <meta name="twitter:title" content="{{APP_NAME}}: {{TAGLINE}}">
 <meta name="twitter:description" content="{{DESCRIPTION}}">
 <meta name="twitter:image" content="{{SITE_URL}}img/og-image.jpg">
-<link rel="stylesheet" href="style.css">
-<link rel="modulepreload" href="js/sim.js">
-<link rel="modulepreload" href="js/render.js">
-<link rel="modulepreload" href="js/genes.js">
-<link rel="modulepreload" href="js/life.js">
-<link rel="modulepreload" href="js/creatures.js">
-<link rel="modulepreload" href="js/pool.js">
-<link rel="modulepreload" href="js/rng.js">
-<link rel="modulepreload" href="js/founders.js">
-<script type="module" src="js/main.js"></script>
+<link rel="stylesheet" href="{{CODE}}style.css">
+<link rel="modulepreload" href="{{CODE}}js/sim.js">
+<link rel="modulepreload" href="{{CODE}}js/render.js">
+<link rel="modulepreload" href="{{CODE}}js/genes.js">
+<link rel="modulepreload" href="{{CODE}}js/life.js">
+<link rel="modulepreload" href="{{CODE}}js/world.js">
+<link rel="modulepreload" href="{{CODE}}js/creatures.js">
+<link rel="modulepreload" href="{{CODE}}js/pool.js">
+<link rel="modulepreload" href="{{CODE}}js/rng.js">
+<link rel="modulepreload" href="{{CODE}}js/founders.js">
+<script type="module" src="{{CODE}}js/main.js"></script>
 </head>
 <body>
-<canvas id="dish" role="img" aria-label="A living dish of glowing specks. Drag to stir. Press and hold to push them away."></canvas>
+<canvas id="dish" role="img" aria-label="A living dish of glowing specks. Tap to feed. Drag to stir, or to carry a creature. Press and hold to push them away. Pinch or use the mouse wheel to zoom."></canvas>
 <div id="ring" aria-hidden="true"></div>
 
 <header id="top">
@@ -169,7 +170,7 @@
     </div>
   </div>
   <label class="lab-row"><span class="lab-label">Specks <output id="lab-count-out"></output></span>
-    <input id="lab-count" type="range" min="500" max="8000" step="100"></label>
+    <input id="lab-count" type="range" min="500" max="12000" step="100"></label>
   <label class="lab-row"><span class="lab-label">Friction</span>
     <input id="lab-friction" type="range" min="0" max="255" step="1"></label>
   <label class="lab-row"><span class="lab-label">Reach</span>

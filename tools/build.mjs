@@ -26,23 +26,27 @@ function stamp(text) {
 }
 
 rmSync(out, { recursive: true, force: true });
-const files = walk(src);
+const files = walk(src).map((file) => ({ file, rel: relative(src, file).split('\\').join('/') }));
 const hash = createHash('sha1');
-const assets = ['./'];
-for (const file of files) {
-  const rel = relative(src, file).split('\\').join('/');
-  const dest = join(out, rel);
-  mkdirSync(dirname(dest), { recursive: true });
-  const ext = extname(file);
-  let data = readFileSync(file);
-  if (STAMP.has(ext)) data = Buffer.from(stamp(data.toString('utf8')));
-  if (rel === 'sw.js') continue; // written last
-  writeFileSync(dest, data);
-  hash.update(rel).update(data);
-  // Big images only used by link previews and app installs are not saved for offline use.
-  if (!/^img\/(og-image|icon-512|icon-maskable)/.test(rel)) assets.push('./' + rel);
-}
+for (const { file, rel } of files) hash.update(rel).update(readFileSync(file));
 const version = hash.digest('hex').slice(0, 12);
+
+// Code lives in a folder named after the version. A new version has new
+// addresses, so no browser can ever mix it up with old saved files.
+const CODE = `v/${version}/`;
+const isCode = (rel) => /^(js|lib)\//.test(rel) || rel === 'config.js' || rel === 'style.css';
+const assets = ['./'];
+for (const { file, rel } of files) {
+  if (rel === 'sw.js') continue; // written last
+  const to = isCode(rel) ? CODE + rel : rel;
+  const dest = join(out, to);
+  mkdirSync(dirname(dest), { recursive: true });
+  let data = readFileSync(file);
+  if (STAMP.has(extname(file))) data = Buffer.from(stamp(data.toString('utf8').replaceAll('{{CODE}}', CODE)));
+  writeFileSync(dest, data);
+  // Big images only used by link previews and app installs are not saved for offline use.
+  if (!/^img\/(og-image|icon-512|icon-maskable)/.test(rel)) assets.push('./' + to);
+}
 const sw = readFileSync(join(src, 'sw.js'), 'utf8')
   .replace('{{VERSION}}', version)
   .replace('{{ASSETS}}', JSON.stringify(assets, null, 0));

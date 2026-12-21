@@ -367,3 +367,26 @@ export function describeKind(d) {
   else noun = t.sun > 0.3 ? 'sea ferns' : 'corals';
   return t.hunt > 0.3 ? `hunting ${noun}` : noun;
 }
+
+// How different two grown bodies look. Under 0.3 is hard to notice, over 1 is obvious.
+export function lookGap(a, b, colors) {
+  const p = grow(a, colors), q = grow(b, colors);
+  let paint = 0;
+  const n = Math.min(p.N, q.N);
+  for (let s = 0; s < n; s++) if (p.color[s] !== q.color[s]) paint++;
+  return Math.abs(p.N - q.N) / 50 + Math.abs(p.reach - q.reach) / 0.09 + (describeKind(a) !== describeKind(b) ? 0.6 : 0) + (0.4 * paint) / n;
+}
+
+// What changed, in a few plain words, such as "Eels became crawlers".
+export function describeChange(a, b, colors) {
+  const from = describeKind(a), to = describeKind(b);
+  const p = grow(a, colors), q = grow(b, colors);
+  let text;
+  if (from !== to) text = `${from} became ${to}`;
+  else if (q.N > p.N * 1.25) text = `${from} grew bigger`;
+  else if (q.N < p.N * 0.8) text = `${from} shrank`;
+  else if (q.traits.beat > p.traits.beat * 1.35) text = `${from} got faster`;
+  else if (q.color[1] !== p.color[1]) text = `${from} changed color`;
+  else text = `${from} changed shape`;
+  return text[0].toUpperCase() + text.slice(1);
+}

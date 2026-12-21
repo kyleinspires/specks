@@ -20,8 +20,10 @@
 
 import { grow, mutateDna, dnaDistance, MAX_NODES } from './creatures.js';
 import { mulberry32 } from './rng.js';
+import { WORLD_AREA } from './world.js';
 
-export const MAX_CREATURES = 42;
+export const MAX_CREATURES = 110;   // never more than this, however big the dish
+const CROWD = 42;           // creatures a normal, screen-sized dish has room for
 const DRAG_ALONG = 1.6;     // how fast water stops lengthwise motion (per second)
 const DRAG_ACROSS = 15;     // how fast water stops sideways motion
 const DRAG_ROUND = 3;       // water on smooth, round parts
@@ -54,9 +56,16 @@ export class Life {
     this.stats = freshStats();
     this.tick = 0;
     this.sporeWait = 0;
+    this.lure = null; // a place everyone wants to reach, or get away from
+    this.held = 0;    // the creature in someone's fingers
     this.tally = new Int32Array(8); // loose specks of each color
     this.slotIndex = new Int32Array(MAX_NODES);
     for (const k of ['dir', 'poseX', 'poseY', 'relX', 'relY']) this[k] = new Float32Array(MAX_NODES);
+  }
+
+  // A bigger dish has room for more creatures.
+  get cap() {
+    return Math.min(MAX_CREATURES, Math.max(CROWD, Math.round((CROWD * this.sim.W * this.sim.H) / WORLD_AREA)));
   }
 
   // ---------- Filling a dish ----------
@@ -78,7 +87,7 @@ export class Life {
     }
     let next = 0;
     const spots = [];
-    for (let k = 0; k < 60 && used < budget; k++) {
+    for (let k = 0; k < 120 && used < budget; k++) {
       const dna = dnaList[k % dnaList.length];
       const body = grow(dna, sim.S);
       const grown = k < dnaList.length ? 1 : 0.35 + 0.65 * rng();
@@ -106,7 +115,8 @@ export class Life {
 
   // Change the founding DNA of a living dish (the Mutate button). Living
   // creatures of a changed line reshape themselves on the spot.
-  reshape(dnaList) {
+  // bold: change all at once and look nothing like before, instead of a nudge.
+  reshape(dnaList, bold = false) {
     const old = this.founders;
     const recolor = this.colors !== this.sim.S;
     for (const c of this.list.slice()) {
@@ -115,7 +125,13 @@ export class Life {
       // The same change happens to everyone in the line, on top of whatever
       // each one has already evolved for itself.
       const was = old[c.line];
-      if (was && !same(was, now)) this._become(c, c.dna.map((v, i) => Math.max(0, Math.min(255, v + now[i] - was[i]))));
+      if (bold && was && !same(was, now)) {
+        this._become(c, now);
+        this._fill(c);
+        c.glow = 1.8;
+        c.energy = Math.max(c.energy, c.body.N * 0.35);
+        c.age = Math.min(c.age, c.body.traits.lifespan * 0.4);
+      } else if (was && !same(was, now)) this._become(c, c.dna.map((v, i) => Math.max(0, Math.min(255, v + now[i] - was[i]))));
       else if (recolor) this._become(c, c.dna);
     }
     this.colors = this.sim.S;
@@ -143,13 +159,68 @@ export class Life {
     c.species = this._speciesOf(dna, c.species);
   }
 
+  // Finish a body at once from the nearest loose specks. They glide into place.
+  _fill(c) {
+    const sim = this.sim, need = c.body.N - c.count;
+    if (need <= 0) return;
+    const near = [];
+    for (let i = 0; i < sim.n; i++) {
+      if (!sim.own[i]) near.push([this._dx(sim.x[i] - c.x) ** 2 + this._dy(sim.y[i] - c.y) ** 2, sim.id[i]]);
+    }
+    near.sort((a, b) => a[0] - b[0]);
+    // Leave some food in the water for everyone else.
+    for (const [, id] of near.slice(0, Math.min(need, Math.floor(near.length * 0.25)))) {
+      const s = this._nextSlot(c);
+      if (s < 0) break;
+      this._attach(c, s, id);
+      sim.soft[id] = 1.2;
+    }
+  }
+
+  // ---------- Fingers and mice ----------
+
+  // Call creatures to a place (strength above 0) or scare them off (below 0).
+  call(x, y, strength, secs) {
+    this.lure = { x, y, strength, until: this.sim.time + secs };
+  }
+
+  // The creature under a finger, or 0.
+  touchAt(px, py, reach) {
+    const sim = this.sim;
+    let best = reach * reach, num = 0;
+    for (let i = 0; i < sim.n; i++) {
+      if (!sim.own[i]) continue;
+      const d = this._dx(sim.x[i] - px) ** 2 + this._dy(sim.y[i] - py) ** 2;
+      if (d < best) { best = d; num = sim.own[i]; }
+    }
+    return num;
+  }
+
+  // A held creature is pulled along by the finger, still wriggling.
+  _carry(dt) {
+    const c = this.byNum[this.held], sim = this.sim;
+    if (!c) { this.held = 0; return; }
+    let ux = this._dx(sim.tool.x - c.x) * 14, uy = this._dy(sim.tool.y - c.y) * 14;
+    const v = Math.hypot(ux, uy);
+    if (v > 1.5) { ux *= 1.5 / v; uy *= 1.5 / v; }
+    const k = 1 - Math.exp(-dt * 26);
+    for (const id of c.slots) {
+      if (id < 0) continue;
+      const i = sim.where[id];
+      sim.vx[i] += (ux - sim.vx[i]) * k;
+      sim.vy[i] += (uy - sim.vy[i]) * k;
+    }
+    c.glow = Math.max(c.glow, 0.7);
+    c.drive = 1.3;
+  }
+
   _dx(d) { const W = this.sim.W; return d > W * 0.5 ? d - W : d < -W * 0.5 ? d + W : d; }
   _dy(d) { const H = this.sim.H; return d > H * 0.5 ? d - H : d < -H * 0.5 ? d + H : d; }
 
   // ---------- Birth, growth, death ----------
 
   _birth(dna, ids, x, y, heading, gen, line, parentSpecies, instant) {
-    if (this.list.length >= MAX_CREATURES) return null;
+    if (this.list.length >= this.cap) return null;
     const sim = this.sim;
     const body = grow(dna, sim.S);
     let num = 1; // 0 means "loose speck"
@@ -160,7 +231,7 @@ export class Life {
       slots: new Int32Array(body.N).fill(-1), count: 0,
       heading, beat: sim.noise() * TAU, energy: 0, age: 0,
       goX: 1, goY: 0, wantX: 1, wantY: 0, drive: 0.8,
-      wander: 0, bite: 0, x, y, vx: 0, vy: 0, scale: 1, hurt: 0,
+      wander: 0, bite: 0, x, y, vx: 0, vy: 0, scale: 1, hurt: 0, glow: 0,
     };
     const ch = Math.cos(heading), sh = Math.sin(heading);
     for (let s = 0; s < Math.min(ids.length, body.N); s++) {
@@ -261,7 +332,7 @@ export class Life {
 
   _breed(c) {
     const t = c.body.traits, sim = this.sim, N = c.body.N;
-    if (c.count < N || c.age < 12 || this.list.length >= MAX_CREATURES - NURSERY) return;
+    if (c.count < N || c.age < 12 || this.list.length >= this.cap - NURSERY) return;
     const give = Math.min(N - 5, Math.max(5, Math.round(N * t.brood)));
     if (give < 5 || c.energy < N * 0.2 + give * 0.3) return;
     let crowd = 0;
@@ -392,6 +463,7 @@ export class Life {
       c.vx = sx / c.count;
       c.vy = sy / c.count;
     }
+    if (this.held) this._carry(dt);
   }
 
   // After the specks move: hold bodies together and flex their muscles.
@@ -557,6 +629,7 @@ export class Life {
       c.age += dt;
       c.bite -= dt;
       c.hurt = Math.max(0, c.hurt - dt * 0.7);
+      c.glow = Math.max(0, c.glow - dt * 0.8);
       const aging = 1 + Math.pow(c.age / t.lifespan, 6);
       const share = kin.get(c.species) / mass, wide = family[t.plan] / mass;
       const sick = 1 + SICKNESS * share * share + KIN_SICKNESS * wide * wide + HUNTER_COST * t.hunt;
@@ -570,7 +643,7 @@ export class Life {
       } else if ((this.tick + c.num) % 20 === 0) this._breed(c);
     }
     const few = this.list.length < MIN_CREATURES;
-    if (few || ((kin.size < MIN_SPECIES_ALIVE || lines.size < this.founders.length) && this.list.length < MAX_CREATURES)) {
+    if (few || ((kin.size < MIN_SPECIES_ALIVE || lines.size < this.founders.length) && this.list.length < this.cap)) {
       this.sporeWait += dt;
       if (this.sporeWait > (few ? 1.5 : 15)) { this.sporeWait = 0; this._spore(); }
     }
@@ -655,6 +728,19 @@ export class Life {
     }
     if (kin) { gx += (t.social * (ox + ax * 0.6)) / kin; gy += (t.social * (oy + ay * 0.6)) / kin; }
 
+    // Something at the end of a finger: dinner, danger, or just interesting.
+    const lure = this.lure;
+    if (lure && sim.time < lure.until) {
+      const dx = this._dx(lure.x - px), dy = this._dy(lure.y - py), d = Math.hypot(dx, dy) + 1e-6;
+      const range = lure.strength < 0 ? 0.45 : 0.6;
+      if (d < range && d > 0.03) {
+        const pull = lure.strength * (1.6 - d / range) * 3;
+        gx += ((dx * ch + dy * sh) / d) * pull;
+        gy += ((dy * ch - dx * sh) / d) * pull;
+        excite = Math.max(excite, Math.abs(lure.strength) * 1.6);
+      }
+    }
+
     // A slow private whim, so nobody swims in a straight line for long.
     c.wander += (sim.noise() - 0.5) * dt * 14 - c.wander * dt * 0.7;
     gy += c.wander * t.wander;
@@ -662,7 +748,7 @@ export class Life {
     const m = L > 1 ? 1 / L : 1;
     c.wantX = gx * m;
     c.wantY = gy * m;
-    const want = Math.min(1.35, 0.6 + 0.3 * hungry + 0.6 * excite + 0.3 * c.hurt);
+    const want = Math.min(1.7, 0.6 + 0.3 * hungry + 0.6 * excite + 0.3 * c.hurt);
     c.drive += (want - c.drive) * 0.25;
   }
 }

@@ -1,6 +1,6 @@
 // Background helper. Runs hidden test dishes so the visible dish never stutters.
 
-import { decodeGenes, encodeGenes, livingGenes, mutateGenes, MAX_SPECIES, BASE_SPECIES_LIMIT } from './genes.js';
+import { addCreatures, decodeGenes, encodeGenes, livingGenes, mutateGenes, MAX_SPECIES, BASE_SPECIES_LIMIT } from './genes.js';
 import { D } from './creatures.js';
 import { evaluate, isGood } from './analyze.js';
 import { speciesName } from './names.js';
@@ -27,12 +27,13 @@ function findNew({ extraSpecies, reducedMotion }) {
 }
 
 function findMutant({ code }) {
-  const parent = decodeGenes(code);
+  let parent = decodeGenes(code);
   if (!parent) return null;
+  parent = addCreatures(parent); // mutating a classic dish brings creatures in
   const rng = mulberry32(randomSeed());
-  const parentName = speciesName(parent);
+  const parentName = speciesName(decodeGenes(code));
   let best = null;
-  for (let t = 0; t < (parent.c.length ? 6 : 16); t++) {
+  for (let t = 0; t < 6; t++) {
     const g = mutateGenes(parent, rng, t < 3 ? 1 : 0.7);
     if (speciesName(g) === parentName) continue;
     const f = evaluate(g);

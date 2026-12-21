@@ -4,13 +4,13 @@ import { CONFIG, SHORT_URL } from '../config.js';
 import { Sim, worldSizeForAspect } from './sim.js';
 import { createRenderer } from './render.js';
 import {
-  decodeGenes, encodeGenes, genesColors, cloneGenes, resizeSpecies, mutateGenes, driftGenes, livingGenes,
+  decodeGenes, encodeGenes, genesColors, cloneGenes, resizeSpecies, mutateGenes, driftGenes, livingGenes, addCreatures,
   MIN_SPECIES, MAX_SPECIES, BASE_SPECIES_LIMIT,
 } from './genes.js';
 import { speciesName } from './names.js';
 import { FOUNDERS } from './founders.js';
 import { CLASSICS } from './classics.js';
-import { describeKind } from './creatures.js';
+import { describeKind, describeChange } from './creatures.js';
 import { isUnlocked } from './entitlements.js';
 import * as store from './store.js';
 import { thumbDataUrl, drawThumb } from './thumbs.js';
@@ -22,6 +22,13 @@ const $ = (id) => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BASE_COUNT = 3000;
 const MIN_COUNT = 1000;
+// Dishes with creatures are bigger than the screen: this many times wider and
+// taller. Zoom 1 is the normal view, and zooming all the way out shows it all.
+const ROOM = 1.5;
+const ROOMY_COUNT = 5400;
+const MAX_ZOOM = 8;
+const hasRoom = () => !!(app.genes && app.genes.c.length);
+const minZoom = () => (hasRoom() ? 1 / ROOM : 1);
 const GEN_MS = 20 * 60 * 1000; // the home dish moves one generation every 20 minutes
 const MAX_SAVED = 200;
 
@@ -82,7 +89,7 @@ async function ask(type, data = {}) {
     return null;
   }
   if (type === 'findMutant') {
-    const g = mutateGenes(decodeGenes(data.code));
+    const g = mutateGenes(addCreatures(decodeGenes(data.code)));
     return { code: encodeGenes(g), features: evaluate(g) };
   }
   if (type === 'preview') {
@@ -131,7 +138,9 @@ function sizeCanvas() {
     canvas.width = w;
     canvas.height = h;
   }
-  const { W, H } = worldSizeForAspect(cssW / cssH);
+  const base = worldSizeForAspect(cssW / cssH);
+  const room = hasRoom() ? ROOM : 1;
+  const W = base.W * room, H = base.H * room;
   if (sim) {
     const fx = view.centerX / sim.W, fy = view.centerY / sim.H;
     sim.resize(W, H);
@@ -141,7 +150,7 @@ function sizeCanvas() {
     view.centerX = W / 2;
     view.centerY = H / 2;
   }
-  view.pxPerUnit = w / W;
+  view.pxPerUnit = w / base.W;
   renderer.resize(w, h);
   return { W, H };
 }
@@ -218,10 +227,26 @@ function setTitle(name, note) {
   }, reducedMotion ? 0 : 260);
 }
 
-function showDish(code, { features = null, note = null, reseed = true, isHome = false } = {}) {
+// Classic dishes are screen-sized. Dishes with creatures get more room and more specks.
+function fitRoom(was) {
+  const now = hasRoom();
+  if (was === now) return;
+  const k = now ? ROOMY_COUNT / BASE_COUNT : BASE_COUNT / ROOMY_COUNT;
+  app.targetCount = Math.max(500, Math.min(12000, Math.round((app.targetCount * k) / 100) * 100));
+  app.count = Math.max(500, Math.min(app.targetCount, Math.round(app.count * k)));
+  if (!sim) return;
+  sizeCanvas();
+  sim.setCount(app.count);
+  zoomGoal = null;
+  view.zoom = Math.max(minZoom(), view.zoom);
+}
+
+function showDish(code, { features = null, note = null, reseed = true, isHome = false, bold = false } = {}) {
   const g = decodeGenes(code);
   if (!g) return false;
+  const was = hasRoom();
   app.genes = g;
+  fitRoom(was);
   app.code = code;
   app.name = speciesName(g);
   app.isHome = isHome;
@@ -233,7 +258,7 @@ function showDish(code, { features = null, note = null, reseed = true, isHome = 
     renderer.clearTrails = true;
     view.fadeIn = 0;
   } else {
-    sim.setGenes(g);
+    sim.setGenes(g, { bold });
   }
   const knownNote = note || (features && features.note) || '';
   setTitle(app.name, knownNote);
@@ -262,9 +287,11 @@ function frame(now) {
   last = now;
   dt = Math.min(1 / 20, Math.max(1 / 240, dt));
   const t0 = performance.now();
+  glideZoom(dt);
   // let a finger that stopped moving stop stirring
   sim.tool.vx *= 0.85;
   sim.tool.vy *= 0.85;
+  if (sim.life && sim.tool.active && sim.tool.mode === 'push') sim.life.call(sim.tool.x, sim.tool.y, -1, 0.8);
   sim.step(dt * timeScale);
   view.dt = dt;
   if (view.fadeIn < 1) view.fadeIn = Math.min(1, view.fadeIn + dt / (reducedMotion ? 1.2 : 0.7));
@@ -379,6 +406,16 @@ function toWorld(px, py) {
   return { x, y };
 }
 
+// A quick ripple where a tap lands.
+function ripple(px, py) {
+  const r = document.createElement('div');
+  r.className = 'ripple';
+  r.style.left = px + 'px';
+  r.style.top = py + 'px';
+  document.body.appendChild(r);
+  setTimeout(() => r.remove(), 800);
+}
+
 function showRing(px, py, on) {
   const r = $('ring');
   if (on) {
@@ -390,35 +427,57 @@ function showRing(px, py, on) {
 
 function setupInput() {
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) {
+      e.preventDefault();
+      letGo();
+      pan = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+      return;
+    }
     try { canvas.setPointerCapture(e.pointerId); } catch {}
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), lt: performance.now() });
     hideHint();
     if (pointers.size === 1) {
       const w = toWorld(e.clientX, e.clientY);
-      Object.assign(sim.tool, { active: true, x: w.x, y: w.y, vx: 0, vy: 0, mode: 'pull', radius: 0.17 / Math.sqrt(view.zoom) });
+      Object.assign(sim.tool, { active: true, x: w.x, y: w.y, vx: 0, vy: 0, mode: 'pull', radius: 0.22 / Math.sqrt(view.zoom) });
+      if (sim.life) sim.life.held = sim.life.touchAt(w.x, w.y, 0.035 / Math.sqrt(view.zoom));
       clearTimeout(holdTimer);
       holdTimer = setTimeout(() => {
         const p = pointers.get(e.pointerId);
-        if (p && pointers.size === 1 && Math.hypot(p.x - p.sx, p.y - p.sy) < 14) {
+        if (p && pointers.size === 1 && Math.hypot(p.x - p.sx, p.y - p.sy) < 14 && !(sim.life && sim.life.held)) {
+          p.held = true;
           sim.tool.mode = 'push';
-          sim.tool.radius = 0.24 / Math.sqrt(view.zoom);
+          sim.tool.radius = 0.34 / Math.sqrt(view.zoom);
           showRing(p.x, p.y, true);
         }
       }, 380);
       sound.pluck(e.clientX / cssW);
     } else if (pointers.size === 2) {
-      sim.tool.active = false;
-      clearTimeout(holdTimer);
-      showRing(0, 0, false);
+      letGo();
+      for (const p of pointers.values()) p.held = true; // a pinch is not a tap
       const [a, b] = [...pointers.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      zoomGoal = null;
       pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: view.zoom, mid0: mid, world: toWorld(mid.x, mid.y) };
     }
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (pan && e.pointerId === pan.id) {
+      zoomGoal = null;
+      const k = (view.pxPerUnit / dpr) * view.zoom;
+      view.centerX -= (e.clientX - pan.x) / k;
+      view.centerY -= (e.clientY - pan.y) / k;
+      pan.x = e.clientX;
+      pan.y = e.clientY;
+      wrapCenter();
+      return;
+    }
     const p = pointers.get(e.pointerId);
-    if (!p) return;
+    if (!p) {
+      if (e.pointerType === 'mouse' && !pointers.size) hover(e);
+      return;
+    }
     const now = performance.now();
     const dtp = Math.max(0.008, (now - p.lt) / 1000);
     const ppu = (view.pxPerUnit / dpr) * view.zoom;
@@ -439,43 +498,90 @@ function setupInput() {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      view.zoom = Math.max(1, Math.min(6, (pinch.z0 * d) / pinch.d0));
-      const ppu2 = (view.pxPerUnit / dpr) * view.zoom;
-      view.centerX = pinch.world.x - (mid.x - cssW / 2) / ppu2;
-      view.centerY = pinch.world.y - (mid.y - cssH / 2) / ppu2;
-      wrapCenter();
+      zoomAt(mid.x, mid.y, (pinch.z0 * d) / pinch.d0, pinch.world);
     }
   });
 
   const end = (e) => {
+    if (pan && e.pointerId === pan.id) { pan = null; return; }
+    const p = pointers.get(e.pointerId);
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
-    if (pointers.size === 0) {
-      sim.tool.active = false;
-      clearTimeout(holdTimer);
-      showRing(0, 0, false);
+    if (pointers.size === 0) letGo();
+    // A short press that did not move is a tap: feed the dish.
+    if (p && e.type === 'pointerup' && !p.held && performance.now() - p.t < 380 && Math.hypot(p.x - p.sx, p.y - p.sy) < 14) {
+      const w = toWorld(p.x, p.y);
+      sim.burst(w.x, w.y);
+      ripple(p.x, p.y);
     }
   };
+  canvas.addEventListener('pointerleave', () => { if (!pointers.size) sim.tool.active = false; });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
   canvas.addEventListener('lostpointercapture', end);
 
-  canvas.addEventListener('wheel', (e) => {
+  // The wheel works anywhere except over an open sheet, which scrolls instead.
+  window.addEventListener('wheel', (e) => {
+    if (e.target.closest && e.target.closest('.sheet, #scrim')) return;
     e.preventDefault();
-    const before = toWorld(e.clientX, e.clientY);
-    view.zoom = Math.max(1, Math.min(6, view.zoom * Math.exp(-e.deltaY * 0.0015)));
-    const ppu = (view.pxPerUnit / dpr) * view.zoom;
-    view.centerX = before.x - (e.clientX - cssW / 2) / ppu;
-    view.centerY = before.y - (e.clientY - cssH / 2) / ppu;
-    wrapCenter();
+    // Some mice count in lines, not dots. Pinching a laptop trackpad sends small steps with ctrl.
+    const step = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1) * (e.ctrlKey && Math.abs(e.deltaY) < 50 ? 6 : 1);
+    const from = zoomGoal ? zoomGoal.zoom : view.zoom;
+    const zoom = clampZoom(from * Math.exp(-Math.max(-300, Math.min(300, step)) * 0.0018));
+    zoomGoal = { zoom, x: e.clientX, y: e.clientY, world: toWorld(e.clientX, e.clientY) };
   }, { passive: false });
 
-  canvas.addEventListener('dblclick', () => {
-    view.zoom = 1;
-    view.centerX = sim.W / 2;
-    view.centerY = sim.H / 2;
-  });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+const clampZoom = (z) => Math.max(minZoom(), Math.min(MAX_ZOOM, z));
+
+// Zoom so that the given place in the dish stays under the finger or mouse.
+function zoomAt(px, py, zoom, world = toWorld(px, py)) {
+  view.zoom = clampZoom(zoom);
+  const ppu = (view.pxPerUnit / dpr) * view.zoom;
+  view.centerX = world.x - (px - cssW / 2) / ppu;
+  view.centerY = world.y - (py - cssH / 2) / ppu;
+  wrapCenter();
+}
+
+// The wheel moves in jumps, so the view glides to where it is headed.
+let zoomGoal = null;
+function glideZoom(dt) {
+  if (!zoomGoal) return;
+  const { zoom, x, y, world } = zoomGoal;
+  const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 14);
+  const next = view.zoom * Math.pow(zoom / view.zoom, k);
+  const done = Math.abs(next / zoom - 1) < 0.002;
+  zoomAt(x, y, done ? zoom : next, world);
+  if (done) zoomGoal = null;
+}
+
+// Dragging with the right or middle mouse button moves the view.
+let pan = null;
+
+function letGo() {
+  sim.tool.active = false;
+  if (sim.life) sim.life.held = 0;
+  clearTimeout(holdTimer);
+  showRing(0, 0, false);
+}
+
+// A mouse moving over the dish, with no button down: a light touch on the
+// water, and creatures nearby come to look.
+let hoverAt = null;
+function hover(e) {
+  const w = toWorld(e.clientX, e.clientY), now = performance.now();
+  const gap = hoverAt ? Math.max(0.008, (now - hoverAt.t) / 1000) : 0;
+  const ppu = (view.pxPerUnit / dpr) * view.zoom;
+  const speed = (d) => (gap && gap < 0.2 ? Math.max(-0.8, Math.min(0.8, d / ppu / gap)) : 0);
+  Object.assign(sim.tool, {
+    active: true, mode: 'hover', x: w.x, y: w.y, radius: 0.11 / Math.sqrt(view.zoom),
+    vx: hoverAt ? speed(e.clientX - hoverAt.x) : 0, vy: hoverAt ? speed(e.clientY - hoverAt.y) : 0,
+  });
+  hoverAt = { x: e.clientX, y: e.clientY, t: now };
+  const lure = sim.life && sim.life.lure;
+  if (sim.life && !(lure && lure.until > sim.time && Math.abs(lure.strength) > 0.5)) sim.life.call(w.x, w.y, 0.4, 2.5);
 }
 
 function wrapCenter() {
@@ -575,13 +681,22 @@ async function onMutate() {
       item = await withTimeout(ask('findMutant', { code: app.code }), 6000);
       setBusy('btn-mutate', false);
     }
-    if (!item || !item.code) item = { code: encodeGenes(mutateGenes(app.genes)) };
+    if (!item || !item.code) item = { code: encodeGenes(mutateGenes(addCreatures(app.genes))) };
     app.mutant = null;
-    showDish(item.code, { features: item.features, reseed: false });
-    toast(`Mutated. Generation ${app.genes.gen}.`);
+    const old = app.genes;
+    showDish(item.code, { features: item.features, reseed: false, bold: true });
+    toast(whatChanged(old, app.genes), null, 5200);
   } finally {
     app.busy = false;
   }
+}
+
+// Say what a mutation did, so there is something to look for.
+function whatChanged(a, b) {
+  if (!a.c.length) return b.c.length ? 'Creatures have moved in!' : `Mutated. Generation ${b.gen}.`;
+  const lines = [];
+  b.c.forEach((d, k) => { if (a.c[k] && a.c[k].join() !== d.join()) lines.push(describeChange(a.c[k], d, b.n)); });
+  return `${[...new Set(lines)].join('. ')}.`;
 }
 
 function currentThumb() {
@@ -1145,9 +1260,11 @@ function makeCanvasRenderer() {
 
 function init() {
   renderer = makeCanvasRenderer();
-  const { W, H } = sizeCanvas();
   const startDish = pickStartDish();
   const g = decodeGenes(startDish.code);
+  app.genes = g;
+  fitRoom(false);
+  const { W, H } = sizeCanvas();
   sim = new Sim({ width: W, height: H, count: app.count, genes: g, seed: g.seed });
   // A head start, so the first thing anyone sees is already alive.
   for (let i = 0; i < (reducedMotion ? 10 : 24); i++) sim.step((1 / 60) * timeScale);
@@ -1164,7 +1281,7 @@ function init() {
   }
   watchHomeDrift();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   }
 
   // For automated tests. Read-only peeks at what is happening.
@@ -1183,6 +1300,15 @@ function init() {
     get life() { return sim.life && { alive: sim.life.list.length, kinds: sim.life.census().length, ...sim.life.stats }; },
     sample(k = 50) { const out = []; for (let i = 0; i < k; i++) out.push(sim.x[i], sim.y[i]); return out; },
     shareLink: () => shareLink(app.code),
+    base: new URL('.', import.meta.url).href,
+    bodies: () => (sim.life ? sim.life.list.map((c) => ({ num: c.num, line: c.line, x: c.x, y: c.y, N: c.body.N, count: c.count, glow: c.glow })) : []),
+    toScreen: (x, y) => {
+      const k = (view.pxPerUnit / dpr) * view.zoom, near = (d, size) => d - Math.round(d / size) * size;
+      return { x: cssW / 2 + near(x - view.centerX, sim.W) * k, y: cssH / 2 + near(y - view.centerY, sim.H) * k };
+    },
+    toWorld: (x, y) => toWorld(x, y),
+    get zoom() { return view.zoom; },
+    get work() { return app.work; },
     fastForward(secs) { for (let i = 0; i < secs * 60; i++) sim.step(1 / 60); },
     lastClip: null,
   };

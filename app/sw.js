@@ -1,11 +1,13 @@
 // Offline support. Saves the app's files on the first visit so it works without a connection.
-// The build step fills in VERSION and the file list.
+// The build step fills in VERSION and the file list. Files are always fetched
+// fresh here, never from the browser's own short-term memory, or an update could
+// save old files under a new version.
 const VERSION = '{{VERSION}}';
 const CACHE = 'specks-' + VERSION;
 const ASSETS = {{ASSETS}};
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

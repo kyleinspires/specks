@@ -2,7 +2,7 @@
 
 Read SPECKS_SPEC.md before doing anything.
 
-Current phase: Round 2 done (creatures and evolution). Report in REPORT.md. Next: only if Kyle sends more notes (see section 10 of the spec).
+Current phase: Round 3 done (touch, Mutate, zoom, bigger dish). Report in REPORT.md. Next: only if Kyle sends more notes (see section 10 of the spec).
 
 Phases:
 1. Setup

@@ -168,18 +168,26 @@ function program(gl, vs, fs) {
 // light has charged them up again. Specks in a body are bigger and brighter.
 function fillLook(sim, out) {
   const n = sim.n;
-  if (!sim.life) { out.fill(1, 0, n * 2); return; }
-  const { own, id, size, charge } = sim, byNum = sim.life.byNum;
+  const { own, id, size, charge, flare } = sim;
+  if (!sim.life) {
+    for (let i = 0; i < n; i++) {
+      const f = Math.max(0, flare[id[i]]);
+      out[i * 2] = 1 + 0.5 * f;
+      out[i * 2 + 1] = 1 + f;
+    }
+    return;
+  }
+  const byNum = sim.life.byNum;
   for (let i = 0; i < n; i++) {
-    const k = id[i];
+    const k = id[i], f = flare[k] > 0 ? flare[k] : 0;
     if (own[i]) {
       const c = byNum[own[i]];
       out[i * 2] = 0.75 + 0.55 * size[k];
-      out[i * 2 + 1] = 0.95 + (c ? c.hurt * 0.8 : 0);
+      out[i * 2 + 1] = 0.95 + 0.7 * f + (c ? c.hurt * 0.8 + c.glow : 0);
     } else {
       const q = charge[k] < 1 ? charge[k] : 1;
-      out[i * 2] = 0.62 + 0.2 * q;
-      out[i * 2 + 1] = 0.16 + 0.44 * q;
+      out[i * 2] = 0.62 + 0.2 * q + 0.6 * f;
+      out[i * 2 + 1] = 0.16 + 0.44 * q + 1.5 * f;
     }
   }
 }

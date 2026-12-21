@@ -39,3 +39,12 @@ Small choices made without asking, one line each.
 - Old links and saved dishes run exactly as before, with no creatures. The 16 old founders moved to "Classic dishes" in My Collection.
 - Links are longer now (about 300 characters) because they carry the DNA of 4 or 5 creatures.
 - The Lab's "Species" control is now called "Speck colors", since species now means creatures. The Lab also lists who is alive.
+
+## Round 3: touch, Mutate, zoom, and a bigger dish
+
+- A tap now bursts out glowing food, and creatures nearby come for it. Pressing on a creature picks it up. Press and hold clears a space and scares creatures off. Moving a mouse over the dish draws them in.
+- Mutate changes two or three kinds of creature at once, only accepts changes that are easy to see, and says what changed. On a classic dish it brings creatures in.
+- Dishes with creatures are 1.5 times wider and taller than the screen, with 5,400 specks and room for more creatures. Classic dishes keep their old size, so they run exactly as before.
+- Zoom goes from the whole dish up to 8 times. The right mouse button moves the view, because the left one stirs.
+- Double tap no longer resets the zoom. It got in the way of tapping quickly to feed.
+- Code files now live in a folder named after the version. Before this, a browser could keep showing the old version after an update.
