@@ -320,7 +320,7 @@ function finish(nodes, links, t) {
 const reflect = (v) => (v < 0 ? -v : v > 255 ? 510 - v : v);
 
 // A child's DNA: a copy with a few copying mistakes.
-export function mutateDna(dna, rng, rate = 0.09, size = 26) {
+export function mutateDna(dna, rng, rate = 0.14, size = 28) {
   const out = dna.slice();
   let changed = false;
   for (let i = 0; i < DNA_SIZE; i++) {

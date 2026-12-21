@@ -25,7 +25,7 @@ All section 8 checks pass again, in Chromium (Android size) and WebKit (iPhone s
 - 60 frames per second with 3,000 specks and the CPU slowed down 4 times.
 - New gave 50 living dishes out of 50, all different, in both browsers.
 - The first visit downloads about 275 KB.
-- In eight 5-minute test dishes, all eight still had 5 to 13 species at the end.
+- In six 5-minute test dishes, all six had 9 to 15 species at the end. They started with 4 or 5.
 - Old links and saved dishes run exactly as before. The 16 old founders are in My Collection, under "Classic dishes".
 
 ## 4. What I could not check without a real phone
@@ -36,7 +36,7 @@ All section 8 checks pass again, in Chromium (Android size) and WebKit (iPhone s
 
 ## 5. Good to know
 
-- The first new species usually takes 1 to 5 minutes to appear. Leave a dish running.
+- In 18 test runs, the first new species took 1 to 6 minutes to appear, most often about 3. Leave a dish running.
 - Links are longer now, because they carry the creatures' DNA.
 - Dishes you saved before today have no creatures. Tap New to get one that does.
 - A Windows System Restore had deleted all the program files from this folder. I got them back from git. Nothing was lost.
