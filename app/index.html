@@ -43,6 +43,7 @@
   <div id="title">
     <h1 id="name">&nbsp;</h1>
     <p id="note">&nbsp;</p>
+    <p id="life" hidden></p>
   </div>
   <div class="tools">
     <button id="btn-collection" class="icon" type="button" aria-label="My Collection" title="My Collection">
@@ -129,6 +130,8 @@
   <p id="col-empty" class="small" hidden>Nothing saved yet. Tap Save to keep a dish here.</p>
   <h2 id="founders-title" class="section">Founder species</h2>
   <div id="founders-grid" class="grid"></div>
+  <h2 id="classics-title" class="section">Classic dishes, before creatures</h2>
+  <div id="classics-grid" class="grid"></div>
 </section>
 
 <section id="sheet-options" class="sheet" role="dialog" aria-modal="true" aria-labelledby="opt-title" hidden>
@@ -148,12 +151,16 @@
     <h2 id="lab-title">The Lab</h2>
     <button class="close" type="button" aria-label="Close">&times;</button>
   </div>
+  <div class="lab-row col" id="lab-life-row">
+    <span class="lab-label">Living now</span>
+    <ul id="lab-life"></ul>
+  </div>
   <div class="lab-row">
-    <span class="lab-label" id="lab-species-label">Species</span>
+    <span class="lab-label" id="lab-species-label">Speck colors</span>
     <div class="stepper" role="group" aria-labelledby="lab-species-label">
-      <button id="lab-species-minus" class="pill round" type="button" aria-label="Fewer species">&minus;</button>
+      <button id="lab-species-minus" class="pill round" type="button" aria-label="Fewer speck colors">&minus;</button>
       <output id="lab-species">4</output>
-      <button id="lab-species-plus" class="pill round" type="button" aria-label="More species">+</button>
+      <button id="lab-species-plus" class="pill round" type="button" aria-label="More speck colors">+</button>
     </div>
   </div>
   <label class="lab-row"><span class="lab-label">Specks <output id="lab-count-out"></output></span>

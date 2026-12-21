@@ -1,6 +1,6 @@
 // Small still pictures of a dish, for My Collection and the welcome back message.
 
-// data: { x, y, sp, n, W, H }  colors: [[r,g,b], ...] 0..1
+// data: { x, y, sp, n, W, H, own }  own: which specks belong to a creature, if any  colors: [[r,g,b], ...] 0..1
 export function drawThumb(data, colors, size = 160) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -15,13 +15,17 @@ export function drawThumb(data, colors, size = 160) {
   const dot = Math.max(1.4, size / 110);
   ctx.globalCompositeOperation = 'lighter';
   const styles = colors.map((cl) => `rgb(${(cl[0] * 255) | 0},${(cl[1] * 255) | 0},${(cl[2] * 255) | 0})`);
-  for (const [r, a] of [[dot * 3.2, 0.09], [dot, 0.85]]) {
+  // Loose specks are drawn small and faint behind the creatures.
+  const passes = data.own
+    ? [[dot * 0.8, 0.4, 0], [dot * 3.4, 0.12, 1], [dot * 1.35, 0.85, 1]]
+    : [[dot * 3.2, 0.09, -1], [dot, 0.85, -1]];
+  for (const [r, a, body] of passes) {
     ctx.globalAlpha = a;
     for (let s = 0; s < colors.length; s++) {
       ctx.fillStyle = styles[s];
       ctx.beginPath();
       for (let i = 0; i < n; i++) {
-        if (data.sp[i] !== s) continue;
+        if (data.sp[i] !== s || (body >= 0 && (data.own[i] ? 1 : 0) !== body)) continue;
         const px = (data.x[i] - ox) * k, py = (data.y[i] - oy) * k;
         if (px < -r || py < -r || px > size + r || py > size + r) continue;
         ctx.moveTo(px + r, py);

@@ -4,11 +4,13 @@ import { CONFIG, SHORT_URL } from '../config.js';
 import { Sim, worldSizeForAspect } from './sim.js';
 import { createRenderer } from './render.js';
 import {
-  decodeGenes, encodeGenes, genesColors, cloneGenes, resizeSpecies, mutateGenes, driftGenes, randomGenes,
+  decodeGenes, encodeGenes, genesColors, cloneGenes, resizeSpecies, mutateGenes, driftGenes, livingGenes,
   MIN_SPECIES, MAX_SPECIES, BASE_SPECIES_LIMIT,
 } from './genes.js';
 import { speciesName } from './names.js';
 import { FOUNDERS } from './founders.js';
+import { CLASSICS } from './classics.js';
+import { describeKind } from './creatures.js';
 import { isUnlocked } from './entitlements.js';
 import * as store from './store.js';
 import { thumbDataUrl, drawThumb } from './thumbs.js';
@@ -31,7 +33,7 @@ const app = {
 };
 const view = {
   centerX: 0, centerY: 0, zoom: 1, pxPerUnit: 1, fadeIn: 0, dt: 1 / 60,
-  trail: reducedMotion ? 0.72 : 0.8,
+  trail: 0.8,
   glow: 1,
   speckSize: 0.0036,
 };
@@ -73,7 +75,7 @@ async function ask(type, data = {}) {
   if (type === 'findNew') {
     const rng = mulberry32(randomSeed());
     for (let t = 0; t < 20; t++) {
-      const g = randomGenes(rng, { maxSpecies: data.extraSpecies ? MAX_SPECIES : BASE_SPECIES_LIMIT });
+      const g = livingGenes(rng, { maxSpecies: data.extraSpecies ? MAX_SPECIES : BASE_SPECIES_LIMIT });
       const f = evaluate(g);
       if (isGood(f, 0.3)) return { code: encodeGenes(g), features: f };
     }
@@ -85,7 +87,7 @@ async function ask(type, data = {}) {
   }
   if (type === 'preview') {
     const g = decodeGenes(data.code);
-    const f = evaluate(g, { count: 900, steps: data.steps || 300, keepPositions: true });
+    const f = evaluate(g, { count: g.c.length ? 1500 : 900, steps: data.steps || 300, keepPositions: true });
     return { features: f, positions: f.positions };
   }
   return null;
@@ -184,7 +186,7 @@ function pickStartDish() {
     else if (!firstVisit) f = FOUNDERS[Math.floor(Math.random() * FOUNDERS.length)];
     return { code: f.code, note: f.note, source: 'founder' };
   }
-  return { code: encodeGenes(randomGenes(mulberry32(randomSeed()))), source: 'fallback' };
+  return { code: encodeGenes(livingGenes(mulberry32(randomSeed()))), source: 'fallback' };
 }
 
 // ---------------- Showing a dish ----------------
@@ -224,6 +226,8 @@ function showDish(code, { features = null, note = null, reseed = true, isHome = 
   app.name = speciesName(g);
   app.isHome = isHome;
   renderer.setColors(genesColors(g));
+  // Creatures get shorter trails than loose specks, so their shapes stay crisp.
+  view.trail = (g.c.length ? 0.64 : 0.8) - (reducedMotion ? 0.08 : 0);
   if (reseed) {
     sim.setGenes(g, { reseed: true, count: app.count });
     renderer.clearTrails = true;
@@ -243,7 +247,7 @@ function showDish(code, { features = null, note = null, reseed = true, isHome = 
 }
 
 function simSnapshot() {
-  return { x: sim.x, y: sim.y, sp: sim.sp, n: sim.n, W: sim.W, H: sim.H };
+  return { x: sim.x, y: sim.y, sp: sim.sp, n: sim.n, W: sim.W, H: sim.H, own: sim.life ? sim.own : null };
 }
 
 // ---------------- The frame loop ----------------
@@ -275,6 +279,7 @@ function frame(now) {
     app.fps = (statFrames * 1000) / (now - statT);
     app.work = statWork / Math.max(1, statFrames);
     adapt();
+    watchLife();
     statT = now;
     statFrames = 0;
     statWork = 0;
@@ -284,6 +289,46 @@ function frame(now) {
     const s = sim.speeds();
     sound.update(s.perSpecies, sim.params.baseReach);
   }
+}
+
+// Once a second: count who is alive, and notice when a new species takes hold.
+function watchLife() {
+  const life = sim.life, el = $('life');
+  el.hidden = !life;
+  if (!life) return;
+  const census = life.census();
+  const gen = life.list.reduce((a, c) => Math.max(a, c.gen), 0);
+  el.textContent = `${life.list.length} alive, ${census.length} species, gen ${gen + 1}`;
+  if (!$('sheet-lab').hidden) fillLivingNow(census);
+  if (clip.active || app.busy) return;
+  const fresh = life.news();
+  if (!fresh || !app.genes.c[fresh.line]) return;
+  // The dish's own genes follow its evolution, so saving or sharing now keeps
+  // the new species, not the one it came from.
+  const dna = fresh.sample.dna.slice();
+  life.founders[fresh.line] = dna;
+  const g = cloneGenes(app.genes);
+  g.c[fresh.line] = dna;
+  g.gen = Math.min(65535, g.gen + 1);
+  const wasHome = app.isHome;
+  adoptGenes(g);
+  if (wasHome) {
+    const home = store.load('home', null);
+    if (home) store.save('home', { ...home, code: app.code, setAt: Date.now(), seenAt: Date.now(), seenGen: 0, thumb: currentThumb() });
+  }
+  toast(`A new species has evolved: ${describeKind(dna)}.`);
+}
+
+// Take on new genes without disturbing the dish on screen.
+function adoptGenes(g) {
+  app.genes = g;
+  app.code = encodeGenes(g);
+  app.name = speciesName(g);
+  setTitle(app.name, app.note);
+  requestNote(app.code);
+  try { history.replaceState(null, '', '#d=' + app.code); } catch {}
+  store.save('last', app.code);
+  setTimeout(backgroundWork, 300);
 }
 
 // Hold the frame rate by adding or removing specks.
@@ -707,37 +752,40 @@ function renderCollection() {
   });
   $('col-empty').hidden = col.length > 0 || !!home;
 
-  const fg = $('founders-grid');
-  const showFounders = isUnlocked('creaturePacks') && FOUNDERS.length > 0;
-  $('founders-title').hidden = !showFounders;
-  fg.hidden = !showFounders;
-  if (showFounders && !fg.childElementCount) {
-    const cache = store.load('fthumbs', {});
-    FOUNDERS.forEach((f) => {
-      const g = decodeGenes(f.code);
-      const name = speciesName(g);
-      const card = makeCard({
-        thumb: cache[f.code], name,
-        onOpen: () => { closeSheets(); showDish(f.code, { note: f.note }); },
-        onMore: () => openOptions({ kind: 'founder', code: f.code, name }),
-      });
-      fg.appendChild(card);
-      if (!cache[f.code]) {
-        ask('preview', { code: f.code, steps: 260 }).then((r) => {
-          if (!r || !r.positions) return;
-          const url = thumbDataUrl(r.positions, genesColors(g), 160);
-          const img = document.createElement('img');
-          img.src = url;
-          img.alt = '';
-          const old = card.querySelector('canvas');
-          if (old) old.replaceWith(img);
-          const c2 = store.load('fthumbs', {});
-          c2[f.code] = url;
-          store.save('fthumbs', c2);
-        });
-      }
+  const showPack = isUnlocked('creaturePacks');
+  fillPack('founders', showPack ? FOUNDERS : []);
+  fillPack('classics', showPack ? CLASSICS : []);
+}
+
+// A row of ready-made dishes. Small pictures are made in the background once.
+function fillPack(id, list) {
+  const grid = $(`${id}-grid`);
+  $(`${id}-title`).hidden = grid.hidden = list.length === 0;
+  if (!list.length || grid.childElementCount) return;
+  const cache = store.load('fthumbs', {});
+  list.forEach((f) => {
+    const g = decodeGenes(f.code);
+    const name = speciesName(g);
+    const card = makeCard({
+      thumb: cache[f.code], name,
+      onOpen: () => { closeSheets(); showDish(f.code, { note: f.note }); },
+      onMore: () => openOptions({ kind: 'founder', code: f.code, name }),
     });
-  }
+    grid.appendChild(card);
+    if (cache[f.code]) return;
+    ask('preview', { code: f.code, steps: g.c.length ? 90 : 260 }).then((r) => {
+      if (!r || !r.positions) return;
+      const url = thumbDataUrl(r.positions, genesColors(g), 160);
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = '';
+      const old = card.querySelector('canvas');
+      if (old) old.replaceWith(img);
+      const c2 = store.load('fthumbs', {});
+      c2[f.code] = url;
+      store.save('fthumbs', c2);
+    });
+  });
 }
 
 function openCollection() {
@@ -927,8 +975,29 @@ async function sendClip() {
 const HUE_NAMES = [[10, 'red'], [25, 'orange'], [45, 'yellow'], [80, 'green'], [120, 'teal'], [150, 'blue'], [185, 'indigo'], [215, 'purple'], [240, 'pink'], [256, 'red']];
 function hueName(h) { return HUE_NAMES.find(([lim]) => h < lim)[1]; }
 
+// The list of who is alive right now, biggest group first.
+function fillLivingNow(census) {
+  const box = $('lab-life');
+  $('lab-life-row').hidden = !sim.life;
+  box.innerHTML = '';
+  for (const s of census.slice(0, 8)) {
+    const li = document.createElement('li');
+    const dot = document.createElement('i');
+    const c = genesColors(app.genes)[s.sample.body.color[1]] || [1, 1, 1];
+    dot.style.background = `rgb(${c.map((v) => (v * 255) | 0).join(',')})`;
+    const name = describeKind(s.sample.dna);
+    const text = document.createElement('span');
+    text.textContent = name[0].toUpperCase() + name.slice(1);
+    const more = document.createElement('small');
+    more.textContent = `${s.count} alive, generation ${s.gen + 1}`;
+    li.append(dot, text, more);
+    box.appendChild(li);
+  }
+}
+
 function fillLab() {
   const g = app.genes;
+  fillLivingNow(sim.life ? sim.life.census() : []);
   $('lab-species').textContent = g.n;
   $('lab-species-minus').disabled = g.n <= MIN_SPECIES;
   $('lab-species-plus').disabled = g.n >= (isUnlocked('extraSpecies') ? MAX_SPECIES : BASE_SPECIES_LIMIT);
@@ -1111,8 +1180,10 @@ function init() {
     get dpr() { return dpr; },
     get queue() { return newQueue.length; },
     get isHome() { return app.isHome; },
+    get life() { return sim.life && { alive: sim.life.list.length, kinds: sim.life.census().length, ...sim.life.stats }; },
     sample(k = 50) { const out = []; for (let i = 0; i < k; i++) out.push(sim.x[i], sim.y[i]); return out; },
     shareLink: () => shareLink(app.code),
+    fastForward(secs) { for (let i = 0; i < secs * 60; i++) sim.step(1 / 60); },
     lastClip: null,
   };
 }

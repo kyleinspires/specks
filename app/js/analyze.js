@@ -5,12 +5,69 @@ import { Sim, DENSITY } from './sim.js';
 import { genesToParams } from './genes.js';
 import { mulberry32, hashBytes } from './rng.js';
 import { genesToBytes } from './genes.js';
+import { describeKind, traits } from './creatures.js';
 
 export const TEST_COUNT = 800;
 export const TEST_STEPS = 330;
 const DT = 1 / 60;
 
-export function evaluate(genes, { count = TEST_COUNT, steps = TEST_STEPS, keepPositions = false } = {}) {
+const LIVING_COUNT = 1500;
+
+export function evaluate(genes, opts = {}) {
+  return genes.c.length ? evaluateLiving(genes, opts) : evaluatePlain(genes, opts);
+}
+
+// A dish with creatures: are several kinds alive, moving, and eating?
+function evaluateLiving(genes, { count = LIVING_COUNT, steps = 200, keepPositions = false } = {}) {
+  const side = Math.sqrt(count / DENSITY);
+  const sim = new Sim({ width: side, height: side, count, genes, seed: genes.seed });
+  const life = sim.life;
+  const warm = Math.floor(steps * 0.3);
+  let speed = 0, best = 0, seen = 0;
+  for (let s = 1; s <= steps; s++) {
+    sim.step(DT);
+    if (s > warm && s % 10 === 0) for (const c of life.list) {
+      const v = Math.hypot(c.vx, c.vy);
+      speed += v; seen++;
+      if (v > best) best = v;
+    }
+  }
+  const census = life.census();
+  const lines = new Set(life.list.map((c) => c.line)).size;
+  const f = {
+    living: true, creatures: life.list.length, kinds: census.length, lines,
+    speed: seen ? speed / seen : 0, topSpeed: best, eaten: life.stats.eaten / count,
+    size: life.list.length ? life.list.reduce((a, c) => a + c.count, 0) / life.list.length : 0,
+  };
+  f.score = clamp01(f.creatures / 6) * clamp01(lines / 3) * clamp01((f.speed - 0.004) / 0.03) * (0.6 + 0.4 * clamp01(f.size / 50));
+  f.verdict = f.creatures < 3 || lines < 2 ? 'gas' : f.speed < 0.006 || f.eaten < 0.01 ? 'frozen' : 'alive';
+  f.note = livingNote(genes);
+  if (keepPositions) f.positions = snapshot(sim);
+  return f;
+}
+
+export function snapshot(sim) {
+  const n = sim.n;
+  const p = { x: sim.x.slice(0, n), y: sim.y.slice(0, n), sp: sim.sp.slice(0, n), W: sim.W, H: sim.H, n };
+  if (sim.life) p.own = sim.own.slice(0, n);
+  return p;
+}
+
+// One line about who lives here, such as "Eels and corals, stalked by sunstars".
+export function livingNote(genes) {
+  const h = hashBytes(genesToBytes(genes), 77);
+  const names = [...new Set(genes.c.filter((d) => traits(d).hunt <= 0.3).map(describeKind))];
+  const hunter = genes.c.find((d) => traits(d).hunt > 0.3);
+  const a = names[0], b = names[1];
+  const pair = a && b ? `${a} and ${b}` : a || 'drifters';
+  let note;
+  if (hunter && a) note = `${pair}, ${pickWord(['stalked by', 'chased by', 'wary of'], h)} ${describeKind(hunter).replace('hunting ', '')}`;
+  else if (hunter) note = `${describeKind(hunter)} with nobody to hunt but each other`;
+  else note = `${pair} ${pickWord(['that share the light', 'grazing side by side', 'with no hunters around'], h)}`;
+  return note[0].toUpperCase() + note.slice(1);
+}
+
+function evaluatePlain(genes, { count = TEST_COUNT, steps = TEST_STEPS, keepPositions = false } = {}) {
   const side = Math.sqrt(count / DENSITY);
   const sim = new Sim({ width: side, height: side, count, genes, seed: genes.seed });
   const p = genesToParams(genes);
@@ -30,7 +87,7 @@ export function evaluate(genes, { count = TEST_COUNT, steps = TEST_STEPS, keepPo
   f.score = scoreFeatures(f);
   f.verdict = verdict(f);
   f.note = fieldNote(f, genes);
-  if (keepPositions) f.positions = { x: sim.x.slice(0, sim.n), y: sim.y.slice(0, sim.n), sp: sim.sp.slice(0, sim.n), W: sim.W, H: sim.H };
+  if (keepPositions) f.positions = snapshot(sim);
   return f;
 }
 

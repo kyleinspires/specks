@@ -3,25 +3,67 @@
 //
 // Each frame:
 //   1. fade the trail picture a little (ping-pong between two buffers)
-//   2. add every speck on top: a wide faint halo, then a small bright core
+//   2. add the soft flesh between the joined specks of each creature, then
+//      every speck on top: a wide faint halo, then a small bright core
 //   3. copy to the screen with gentle tone mapping and a vignette
 
 const VS_PARTICLE = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 aPos;
 layout(location=1) in float aSpecies;
+layout(location=2) in vec2 aLook;   // size, light
 uniform vec2 uWorld;      // world width, height
 uniform vec2 uCenter;     // camera center in world units
 uniform vec2 uScale;      // world units -> clip space
 uniform float uSize;      // point size in pixels
+uniform float uMaxPoint;
 uniform vec3 uColors[8];
 out vec3 vColor;
 void main() {
   vec2 d = aPos - uCenter;
   d = mod(d + 0.5 * uWorld, uWorld) - 0.5 * uWorld;
   gl_Position = vec4(d * uScale, 0.0, 1.0);
-  gl_PointSize = uSize;
-  vColor = uColors[int(aSpecies + 0.5)];
+  gl_PointSize = min(uSize * aLook.x, uMaxPoint);
+  vColor = uColors[int(aSpecies + 0.5)] * aLook.y;
+}`;
+
+// Flesh: a soft glowing band between two joined specks.
+const VS_FLESH = `#version 300 es
+precision highp float;
+layout(location=0) in vec4 aBone;   // start x, y, then the way to the other end
+layout(location=1) in vec4 aEnds;   // width at each end, color number at each end
+uniform vec2 uWorld;
+uniform vec2 uCenter;
+uniform vec2 uScale;
+uniform float uMinWidth;            // thinnest band we draw, in world units
+uniform vec3 uColors[8];
+out vec3 vColor;
+out vec2 vAt;
+void main() {
+  float t = float(gl_VertexID & 1);
+  float side = float(gl_VertexID >> 1) * 2.0 - 1.0;
+  float len = max(length(aBone.zw), 1e-6);
+  vec2 along = aBone.zw / len;
+  float w = max(mix(aEnds.x, aEnds.y, t), uMinWidth);
+  float over = w * 0.6;
+  vec2 d = aBone.xy - uCenter;
+  d = mod(d + 0.5 * uWorld, uWorld) - 0.5 * uWorld;
+  d += along * mix(-over, len + over, t) + vec2(-along.y, along.x) * side * w;
+  gl_Position = vec4(d * uScale, 0.0, 1.0);
+  vColor = uColors[int(mix(aEnds.z, aEnds.w, t) + 0.5)];
+  vAt = vec2(mix(-1.0, 1.0, t), side);
+}`;
+
+const FS_FLESH = `#version 300 es
+precision mediump float;
+in vec3 vColor;
+in vec2 vAt;
+uniform float uGain;
+out vec4 o;
+void main() {
+  float e = 1.0 - smoothstep(0.55, 1.0, abs(vAt.x));
+  float g = exp(-vAt.y * vAt.y * 3.2) - 0.04;
+  o = vec4(vColor * max(g, 0.0) * e * uGain, 1.0);
 }`;
 
 const FS_HALO = `#version 300 es
@@ -122,6 +164,26 @@ function program(gl, vs, fs) {
   return { p, u };
 }
 
+// Size and light of every speck. Loose specks are small, and dim until the
+// light has charged them up again. Specks in a body are bigger and brighter.
+function fillLook(sim, out) {
+  const n = sim.n;
+  if (!sim.life) { out.fill(1, 0, n * 2); return; }
+  const { own, id, size, charge } = sim, byNum = sim.life.byNum;
+  for (let i = 0; i < n; i++) {
+    const k = id[i];
+    if (own[i]) {
+      const c = byNum[own[i]];
+      out[i * 2] = 0.75 + 0.55 * size[k];
+      out[i * 2 + 1] = 0.95 + (c ? c.hurt * 0.8 : 0);
+    } else {
+      const q = charge[k] < 1 ? charge[k] : 1;
+      out[i * 2] = 0.62 + 0.2 * q;
+      out[i * 2 + 1] = 0.16 + 0.44 * q;
+    }
+  }
+}
+
 export class GLRenderer {
   constructor(canvas) {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -132,6 +194,7 @@ export class GLRenderer {
     this.halfFloat = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
     this.progHalo = program(gl, VS_PARTICLE, FS_HALO);
     this.progCore = program(gl, VS_PARTICLE, FS_CORE);
+    this.progFlesh = program(gl, VS_FLESH, FS_FLESH);
     this.progFade = program(gl, VS_QUAD, FS_FADE);
     this.progShow = program(gl, VS_QUAD, FS_SHOW);
     this.vao = gl.createVertexArray();
@@ -144,7 +207,22 @@ export class GLRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.spBuf);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 1, gl.UNSIGNED_BYTE, false, 0, 0);
+    this.lookBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.lookBuf);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 0, 0);
+    this.fleshVao = gl.createVertexArray();
+    gl.bindVertexArray(this.fleshVao);
+    this.fleshBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fleshBuf);
+    for (const k of [0, 1]) {
+      gl.enableVertexAttribArray(k);
+      gl.vertexAttribPointer(k, 4, gl.FLOAT, false, 32, k * 16);
+      gl.vertexAttribDivisor(k, 1);
+    }
     gl.bindVertexArray(null);
+    this.fleshData = new Float32Array(0);
+    this.lookData = new Float32Array(0);
     this.quadVao = gl.createVertexArray();
     this.posData = new Float32Array(0);
     this.targets = [];
@@ -195,17 +273,54 @@ export class GLRenderer {
     rgbList.forEach((c, i) => { this.colors[i * 3] = c[0]; this.colors[i * 3 + 1] = c[1]; this.colors[i * 3 + 2] = c[2]; });
   }
 
+  // One soft band for every joint of every creature.
+  _fleshBones(sim, speck) {
+    if (!sim.life) return 0;
+    let need = 0;
+    for (const c of sim.life.list) need += (c.count + c.body.linkLen.length) * 8;
+    if (!need) return 0;
+    if (this.fleshData.length < need) this.fleshData = new Float32Array(Math.round(need * 1.5));
+    const out = this.fleshData, { x, y, sp, where, W, H } = sim;
+    let k = 0;
+    for (const c of sim.life.list) {
+      const { parent, size, links, linkLen, N } = c.body, slots = c.slots;
+      const band = (a, b, wide) => {
+        const i = where[slots[a]], j = where[slots[b]];
+        let dx = x[i] - x[j]; if (dx > W * 0.5) dx -= W; else if (dx < -W * 0.5) dx += W;
+        let dy = y[i] - y[j]; if (dy > H * 0.5) dy -= H; else if (dy < -H * 0.5) dy += H;
+        if (dx * dx + dy * dy > 0.004) return; // a new piece still on its way
+        out[k] = x[j]; out[k + 1] = y[j]; out[k + 2] = dx; out[k + 3] = dy;
+        out[k + 4] = size[b] * speck * wide; out[k + 5] = size[a] * speck * wide;
+        out[k + 6] = sp[j]; out[k + 7] = sp[i];
+        k += 8;
+      };
+      for (let s = 1; s < N; s++) if (slots[s] >= 0 && slots[parent[s]] >= 0) band(s, parent[s], 1.55);
+      for (let q = 0; q < linkLen.length; q++) if (slots[links[q * 2]] >= 0 && slots[links[q * 2 + 1]] >= 0) band(links[q * 2], links[q * 2 + 1], 1.7);
+    }
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fleshBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, out.subarray(0, k), gl.STREAM_DRAW);
+    return k / 8;
+  }
+
   // view: { centerX, centerY, zoom, pxPerUnit, fadeIn, dt }
   draw(sim, view) {
     const gl = this.gl;
     const n = sim.n;
-    if (this.posData.length < n * 2) this.posData = new Float32Array(Math.max(n * 2, 4096));
+    if (this.posData.length < n * 2) {
+      this.posData = new Float32Array(Math.max(n * 2, 4096));
+      this.lookData = new Float32Array(Math.max(n * 2, 4096));
+    }
     const pd = this.posData, x = sim.x, y = sim.y;
     for (let i = 0; i < n; i++) { pd[i * 2] = x[i]; pd[i * 2 + 1] = y[i]; }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf);
     gl.bufferData(gl.ARRAY_BUFFER, pd.subarray(0, n * 2), gl.STREAM_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.spBuf);
     gl.bufferData(gl.ARRAY_BUFFER, sim.sp.subarray(0, n), gl.STREAM_DRAW);
+    fillLook(sim, this.lookData);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.lookBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.lookData.subarray(0, n * 2), gl.STREAM_DRAW);
+    const bones = this._fleshBones(sim, view.speckSize);
 
     const src = this.targets[this.cur], dst = this.targets[1 - this.cur];
     gl.viewport(0, 0, this.w, this.h);
@@ -231,18 +346,31 @@ export class GLRenderer {
     // 2. add specks
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
-    gl.bindVertexArray(this.vao);
     const ppu = view.pxPerUnit * view.zoom;
     const sx = (2 * ppu) / this.w, sy = (-2 * ppu) / this.h;
     const core = Math.max(2.2, view.speckSize * ppu);
-    const halo = Math.min(this.maxPoint, core * 4.2);
+    const halo = core * 4.2;
     const energy = view.glow;
+    if (bones) {
+      const f = this.progFlesh;
+      gl.bindVertexArray(this.fleshVao);
+      gl.useProgram(f.p);
+      gl.uniform2f(f.u.uWorld, sim.W, sim.H);
+      gl.uniform2f(f.u.uCenter, view.centerX, view.centerY);
+      gl.uniform2f(f.u.uScale, sx, sy);
+      gl.uniform1f(f.u.uMinWidth, 1.3 / ppu);
+      gl.uniform3fv(f.u.uColors, this.colors);
+      gl.uniform1f(f.u.uGain, 0.17 * energy);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, bones);
+    }
+    gl.bindVertexArray(this.vao);
     for (const [prog, size, gain] of [[this.progHalo, halo, 0.13 * energy], [this.progCore, core, 0.42]]) {
       gl.useProgram(prog.p);
       gl.uniform2f(prog.u.uWorld, sim.W, sim.H);
       gl.uniform2f(prog.u.uCenter, view.centerX, view.centerY);
       gl.uniform2f(prog.u.uScale, sx, sy);
       gl.uniform1f(prog.u.uSize, size);
+      gl.uniform1f(prog.u.uMaxPoint, this.maxPoint);
       gl.uniform3fv(prog.u.uColors, this.colors);
       gl.uniform1f(prog.u.uGain, gain);
       gl.drawArrays(gl.POINTS, 0, n);

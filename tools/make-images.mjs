@@ -1,6 +1,7 @@
 // Makes the app icons and the 1200x630 link preview image from a real dish.
 // Needs the local server running: node tools/serve.mjs 8080
-// Usage: node tools/make-images.mjs [dishCode]
+// Usage: node tools/make-images.mjs [dishCode or "best"] [preview]
+// Add "preview" to remake only the link preview and keep the icons.
 import { chromium } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -8,8 +9,9 @@ import { join } from 'node:path';
 
 const { FOUNDERS } = await import(pathToFileURL(join(process.cwd(), 'app/js/founders.js')).href);
 const { CONFIG } = await import(pathToFileURL(join(process.cwd(), 'app/config.js')).href);
-const code = process.argv[2] || FOUNDERS[0].code;
-const browser = await chromium.launch();
+const code = process.argv[2] && process.argv[2] !== 'best' ? process.argv[2] : FOUNDERS[0].code;
+const previewOnly = process.argv[3] === 'preview';
+const browser = await chromium.launch({ args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 const HIDE = '#bar,#top,#hint,#toast{display:none!important}';
 
 async function dishPage(w, h, zoomSteps, waitMs) {
@@ -41,7 +43,7 @@ async function dishPage(w, h, zoomSteps, waitMs) {
 }
 
 // Icons
-{
+if (!previewOnly) {
   const page = await dishPage(512, 512, 0, 6000);
   // Wait until a creature drifts into the middle, then zoom in on it.
   await page.waitForFunction(() => {
@@ -86,4 +88,4 @@ async function dishPage(w, h, zoomSteps, waitMs) {
   await page.context().close();
 }
 await browser.close();
-console.log('made og-image.png and icons in app/img');
+console.log('made pictures in app/img');

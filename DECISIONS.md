@@ -26,3 +26,16 @@ Small choices made without asking, one line each.
 - The Chromium tests use the computer's real graphics card. Without it, Chromium draws in software on the CPU, which is not how a phone works.
 - The link preview image is a JPEG and is not saved for offline use, to keep the first visit small.
 - Publishing uses a `gh-pages` branch pushed from this computer, not a GitHub Actions workflow, because the GitHub login on this PC is not allowed to add workflow files. A ready workflow is saved in `tools/github-pages-workflow.yml` for later. To rename the app: edit `app/config.js`, then run `npm run publish`.
+
+## Round 2: creatures (Kyle asked for more variety, bigger creatures, and real evolution)
+
+- Dishes now hold creatures: bodies of up to 120 joined specks, grown from their own DNA (32 numbers). The old rules alone can only make blobs and chasers, because nothing holds a shape together.
+- Creatures are made of the dish's own specks. They eat loose specks to grow, and fall back into loose specks when they die. Nothing is created or lost.
+- Movement is not scripted. Muscles bend the body and the water pushes back. Some bodies swim well and some do not.
+- There is no score for evolution. Creatures that eat enough have children with small DNA changes. The rest starve or get eaten.
+- To stop one kind taking over, the dish copies nature: sickness spreads faster in a crowded species, big bodies burn less per speck, hunters cost more to run, and spores of lost kinds can wake up.
+- New dishes start from a pool of 77 creatures bred offline in fast-forward (`tools/make-pool.mjs`), then crossed and mutated. Purely random bodies often can not swim.
+- When a new species takes hold (three alive, at least three generations in), a message says so, and the dish's genes, name, and link change to include it. Saving or sharing keeps the new species.
+- Old links and saved dishes run exactly as before, with no creatures. The 16 old founders moved to "Classic dishes" in My Collection.
+- Links are longer now (about 300 characters) because they carry the DNA of 4 or 5 creatures.
+- The Lab's "Species" control is now called "Speck colors", since species now means creatures. The Lab also lists who is alive.
