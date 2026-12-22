@@ -28,7 +28,7 @@ The section 8 checks pass in Chromium (Android size) and WebKit (iPhone size).
 - **Group behavior:** measured with each habit on and off, in four dishes each. Flashing creatures were almost perfectly in step (0.97 out of 1, against 0.07 without). Schools faced the same way (about 0.57, against 0). Sticky kinds had over twice as many close neighbors. Trail layers reused their paths more.
 - **Speed:** 52 frames per second with 4,800 specks and the CPU slowed down 4 times. The goal is 45. Round 3 was faster, at 59.
 - **Old links:** ten old dishes run exactly as before, down to the last speck.
-- **First visit:** about 400 KB.
+- **First visit:** about 400 KB. The live site came alive in about 0.3 seconds in eight visits in a row. One earlier check, right after publishing, took over two seconds. It passed when run again.
 
 ## 5. What I could not check without a real phone
 
