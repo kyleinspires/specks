@@ -28,8 +28,11 @@ const JIGGLE = 0.06;                  // random jiggle strength
 const MAX_SPEED = 0.9;                // world units per second
 const TOUCH = 0.0165;                 // creatures and other specks keep this far apart
 const WAKE = 0.032;                   // a moving body drags the water this far around it
-const SOUP_FORCE = 0.75;              // loose specks are a little calmer when creatures share the dish
+const RAMP = 3;                       // seconds a mutation takes to change the rules
 const SOLID = 0.0125;                 // loose specks can not be squeezed closer than about this
+const SOUP_FORCE = 0.75;              // food specks are a little calmer than wild ones
+const FOOD_REACH = 0.55;              // and sense a shorter way, when wild ones are around
+const ROOMY = 80, PACKED = 150;        // with this many neighbors a wild speck starts to let go, and fully lets go
 const MAX_MEALS = 4000;
 
 export function worldSizeForAspect(aspect, area = WORLD_AREA) {
@@ -67,8 +70,13 @@ export class Sim {
     this.charge = new Float32Array(MAX_PARTICLES).fill(1);
     this.size = new Float32Array(MAX_PARTICLES).fill(1);
     this.feed = new Uint8Array(MAX_PARTICLES);
+    this.skin = new Uint8Array(MAX_PARTICLES); // 1: sticky, 2: stings, 3: both
     this.slot = new Int16Array(MAX_PARTICLES);
     this.soft = new Float32Array(MAX_PARTICLES);
+    this.wild = new Uint8Array(MAX_PARTICLES); // 1: lives by the first version's rules
+    this.wilds = 0;
+    this.grip = new Float32Array(MAX_PARTICLES).fill(1); // how well a loose speck holds on to others
+    this.near = new Uint16Array(MAX_PARTICLES);          // neighbors counted this step (by place, not number)
     this.flare = new Float32Array(MAX_PARTICLES); // a short burst of light after a tap
     this.meal = new Int32Array(MAX_MEALS); // pairs: a mouth, and what it touched
     this.meals = 0;
@@ -82,12 +90,20 @@ export class Sim {
   }
 
   // Apply genes. reseed=true scatters fresh specks from the genes' seed.
-  // bold=true lets creatures change shape right away, using nearby loose specks.
-  setGenes(genes, { reseed = false, count = this.n, bold = false } = {}) {
+  // slowly=true eases everything over: rules drift, and bodies grow into their new shape.
+  setGenes(genes, { reseed = false, count = this.n, slowly = false } = {}) {
     const p = genesToParams(genes);
     const speciesChanged = !this.params || p.n !== this.params.n;
+    this.ramp = null;
+    if (slowly && !reseed && !speciesChanged) {
+      this.ramp = { t: 0, A0: this.A.slice(), R0: this.R.slice(), A1: p.A.slice(), R1: p.R.slice() };
+      p.A.set(this.A);
+      p.R.set(this.R);
+      for (const r of this.ramp.R0) p.maxR = Math.max(p.maxR, r); // the grid must fit both
+    }
     this.genes = genes;
     this.params = p;
+    this.modern = !!genes.w; // creatures with abilities, among wild specks
     this.S = p.n;
     this.A = p.A;
     this.R = p.R;
@@ -111,8 +127,12 @@ export class Sim {
       this.own.fill(0);
       this.size.fill(1);
       this.feed.fill(0);
+      this.skin.fill(0);
       this.soft.fill(0);
       this.flare.fill(0);
+      this.grip.fill(1);
+      this.wild.fill(0);
+      if (this.modern) this._scatterWild(rng);
       this.charge.fill(1);
       this.meals = 0;
       this.life = null;
@@ -126,7 +146,7 @@ export class Sim {
         if (this.sp[i] >= this.S || rng() < 1 / this.S) this.sp[i] = Math.floor(rng() * this.S);
       }
     }
-    if (!reseed && this.life) this.life.reshape(genes.c, bold);
+    if (!reseed && this.life) this.life.reshape(genes.c, slowly);
     else if (!reseed && genes.c.length) {
       this.life = new Life(this);
       this.life.seed(genes.c, genes.seed);
@@ -134,9 +154,28 @@ export class Sim {
     }
   }
 
+  // Wild specks start out in patches as dense as the first dishes were, so racers
+  // and cells form at once and then spread out.
+  _scatterWild(rng) {
+    const count = Math.round(this.n * this.params.wild), patches = Math.max(1, Math.round(count / 260));
+    const r = Math.sqrt(count / patches / DENSITY / Math.PI);
+    for (let p = 0, i = 0; p < patches; p++) {
+      const cx = rng() * this.W, cy = rng() * this.H;
+      for (; i < Math.round((count * (p + 1)) / patches); i++) {
+        const a = rng() * Math.PI * 2, d = r * Math.sqrt(rng());
+        this.x[i] = (cx + Math.cos(a) * d + this.W) % this.W;
+        this.y[i] = (cy + Math.sin(a) * d + this.H) % this.H;
+        this.wild[this.id[i]] = 1;
+      }
+    }
+    this.wilds = count;
+  }
+
   _setupGrid() {
-    this.gx = Math.max(3, Math.floor(this.W / this.maxR));
-    this.gy = Math.max(3, Math.floor(this.H / this.maxR));
+    // Mixed dishes use squares half as wide, and look two squares away.
+    const side = this.modern ? this.maxR / 2 : this.maxR, least = this.modern ? 5 : 3;
+    this.gx = Math.max(least, Math.floor(this.W / side));
+    this.gy = Math.max(least, Math.floor(this.H / side));
     const cells = this.gx * this.gy;
     if (!this.cellStart || this.cellStart.length < cells + 1) {
       this.cellStart = new Int32Array(cells + 1);
@@ -179,6 +218,8 @@ export class Sim {
       this.where[id] = i;
       this.size[id] = 1;
       this.feed[id] = 0;
+      this.skin[id] = 0;
+      this.wild[id] = 0;
       this.soft[id] = 0;
       this.charge[id] = 0.5;
       this.n++;
@@ -205,6 +246,7 @@ export class Sim {
 
   step(dt) {
     if (this.n === 0) return;
+    if (this.ramp) this._ease(dt);
     this._bin();
     this._forces();
     const t = dt * this.speedScale;
@@ -213,6 +255,19 @@ export class Sim {
     if (this.life) this.life.after(t);
     this.time += dt;
     this.steps++;
+  }
+
+  // Partway through a mutation: old rules turn into new ones, a bit at a time.
+  _ease(dt) {
+    const r = this.ramp;
+    r.t = Math.min(1, r.t + dt / RAMP);
+    const k = r.t * r.t * (3 - 2 * r.t);
+    for (let i = 0; i < this.A.length; i++) this.A[i] = r.A0[i] + (r.A1[i] - r.A0[i]) * k;
+    for (let i = 0; i < this.S; i++) {
+      this.R[i] = r.R0[i] + (r.R1[i] - r.R0[i]) * k;
+      this.invR[i] = 1 / this.R[i];
+    }
+    if (r.t >= 1) this.ramp = null;
   }
 
   // Sort specks by grid cell (counting sort) so neighbors sit close in memory.
@@ -255,6 +310,7 @@ export class Sim {
     const n = this.n, gx = this.gx, gy = this.gy, start = this.cellStart;
     this.ax.fill(0, 0, n);
     this.ay.fill(0, 0, n);
+    if (this.modern) { this._mixedForces(); return; }
     for (let cy = 0; cy < gy; cy++) {
       const cyp = cy + 1 === gy ? 0 : cy + 1;
       for (let cx = 0; cx < gx; cx++) {
@@ -287,6 +343,43 @@ export class Sim {
           this._pairs(i, a4, b4);
         }
       }
+    }
+  }
+
+  // The same for mixed dishes. Squares in a row sit side by side in memory, so
+  // each speck looks along three strips: its own row and the two below.
+  _mixedForces() {
+    const n = this.n, gx = this.gx, gy = this.gy, start = this.cellStart;
+    this.near.fill(0, 0, n);
+    for (let cy = 0; cy < gy; cy++) {
+      const r0 = cy * gx, r1 = ((cy + 1) % gy) * gx, r2 = ((cy + 2) % gy) * gx;
+      for (let cx = 0; cx < gx; cx++) {
+        const s0 = start[r0 + cx], e0 = start[r0 + cx + 1];
+        if (s0 === e0) continue;
+        const from = cx - 2, to = cx + 3; // the strip, which may run off an edge and wrap
+        const lo = Math.max(0, from), hi = Math.min(gx, to);
+        const own = start[r0 + hi], a1 = start[r1 + lo], b1 = start[r1 + hi], a2 = start[r2 + lo], b2 = start[r2 + hi];
+        for (let i = s0; i < e0; i++) {
+          this._livingPairs(i, i + 1, own);
+          this._livingPairs(i, a1, b1);
+          this._livingPairs(i, a2, b2);
+          if (to > gx) {
+            this._livingPairs(i, start[r0], start[r0 + to - gx]);
+            this._livingPairs(i, start[r1], start[r1 + to - gx]);
+            this._livingPairs(i, start[r2], start[r2 + to - gx]);
+          }
+          if (from < 0) {
+            this._livingPairs(i, start[r1 + gx + from], start[r1 + gx]);
+            this._livingPairs(i, start[r2 + gx + from], start[r2 + gx]);
+          }
+        }
+      }
+    }
+    // Specks in the thick of a crowd lose their grip, so a blob that grows too big
+    // splits, like a dividing cell. It also keeps huge lumps from slowing phones.
+    for (let i = 0; i < n; i++) {
+      const k = this.id[i], want = Math.max(-0.4, Math.min(1, 1 - (this.near[i] - ROOMY) / (PACKED - ROOMY)));
+      this.grip[k] += (want - this.grip[k]) * 0.08;
     }
   }
 
@@ -343,6 +436,7 @@ export class Sim {
     const oi = own[i];
     const k = 1 / (1 - BETA), iB = 1 / BETA, c1 = 1 + BETA, wake2 = WAKE * WAKE;
     const near2 = oi ? wake2 : this.maxR2;
+    if (this.modern && !oi) { this._mixedPairs(i, j0, j1); return; }
     let fxi = 0, fyi = 0;
     for (let j = j0; j < j1; j++) {
       const oj = own[j];
@@ -389,6 +483,72 @@ export class Sim {
     ay[i] += fyi;
   }
 
+  // For a loose speck in a mixed dish. Wild specks feel only each other, by the
+  // first version's rules. Food feels food, gently. Where the two meet, they bump,
+  // and well-lit food can join in and go wild.
+  _mixedPairs(i, j0, j1) {
+    const x = this.x, y = this.y, sp = this.sp, ax = this.ax, ay = this.ay, own = this.own, id = this.id, wild = this.wild;
+    const A = this.A, R = this.R, invR = this.invR, S = this.S, near = this.near, grip = this.grip;
+    const W = this.W, H = this.H, hw = W * 0.5, hh = H * 0.5;
+    const xi = x[i], yi = y[i], si = sp[i], wi = wild[id[i]], gi = grip[id[i]], rowI = si * S;
+    const size = wi ? 1 : FOOD_REACH, Ri = R[si] * size, iRi = invR[si] / size;
+    const k = 1 / (1 - BETA), iB = 1 / BETA, c1 = 1 + BETA, wake2 = WAKE * WAKE;
+    const far2 = this.maxR2 * size * size, hiring = this.wilds < this.n * this.params.wild;
+    let fxi = 0, fyi = 0, seen = 0;
+    for (let j = j0; j < j1; j++) {
+      let dx = x[j] - xi;
+      if (dx > hw) dx -= W; else if (dx < -hw) dx += W;
+      let dy = y[j] - yi;
+      if (dy > hh) dy -= H; else if (dy < -hh) dy += H;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= far2 || d2 < 1e-14) { if (d2 < 1e-14 || d2 >= wake2) continue; }
+      const oj = own[j];
+      if (oj) {
+        if (d2 < wake2) { const d = Math.sqrt(d2); this._touch(i, j, dx / d, dy / d, d, 0, oj); }
+        continue;
+      }
+      const wj = wild[id[j]];
+      if (wi !== wj) {
+        if (d2 > SOLID * SOLID * 1.4) continue;
+        const d = Math.sqrt(d2), f = (1 - d / (SOLID * 1.2)) * 0.5, ux = dx / d, uy = dy / d;
+        // Food gives way. Wild specks plow right through.
+        if (wi) { ax[j] += 2 * ux * f; ay[j] += 2 * uy * f; } else { fxi -= 2 * ux * f; fyi -= 2 * uy * f; }
+        if (hiring) { const food = wi ? id[j] : id[i]; if (this.charge[food] > 0.9) this.wild[food] = 1; }
+        continue;
+      }
+      const d = Math.sqrt(d2), ux = dx / d, uy = dy / d, sj = sp[j];
+      if (!wi && d < SOLID) {
+        const f = (1 - d / SOLID) * 0.9;
+        fxi -= ux * f; fyi -= uy * f;
+        ax[j] += ux * f; ay[j] += uy * f;
+      }
+      if (d < Ri) {
+        const q = d * iRi;
+        let f;
+        seen++;
+        if (q < BETA) f = q * iB - 1;
+        else { const t = 2 * q - c1; f = A[rowI + sj] * (1 - (t < 0 ? -t : t) * k); if (f > 0) f *= gi; }
+        f *= Ri;
+        fxi += ux * f;
+        fyi += uy * f;
+      }
+      const Rj = R[sj] * size;
+      if (d < Rj) {
+        const q = d / Rj;
+        let f;
+        near[j]++;
+        if (q < BETA) f = q * iB - 1;
+        else { const t = 2 * q - c1; f = A[sj * S + si] * (1 - (t < 0 ? -t : t) * k); if (f > 0) f *= grip[id[j]]; }
+        f *= Rj;
+        ax[j] -= ux * f;
+        ay[j] -= uy * f;
+      }
+    }
+    near[i] += seen;
+    ax[i] += fxi;
+    ay[i] += fyi;
+  }
+
   // Speck i or speck j (or both) is part of a creature, and they are close.
   _touch(i, j, ux, uy, d, oi, oj) {
     const ax = this.ax, ay = this.ay;
@@ -399,6 +559,21 @@ export class Sim {
       if (fj && (!oi || fj === 2)) { this.meal[this.meals++] = j; this.meal[this.meals++] = i; }
     }
     if (oi && oj) {
+      const si = this.skin[this.id[i]], sj = this.skin[this.id[j]];
+      if (si | sj) {
+        // Stings go off on touch. Sticky skins hold on to each other.
+        if (d < TOUCH * 1.2 && this.meals < MAX_MEALS - 4) {
+          if (si & 2 && fi !== 2) { this.meal[this.meals++] = i; this.meal[this.meals++] = j; }
+          if (sj & 2 && fj !== 2) { this.meal[this.meals++] = j; this.meal[this.meals++] = i; }
+        }
+        if (d > TOUCH && this.life.clings(oi, oj, si, sj)) {
+          const f = 0.5 * Math.sin((Math.PI * (d - TOUCH)) / (WAKE - TOUCH));
+          const du = (this.vx[j] - this.vx[i]) * 0.25, dv = (this.vy[j] - this.vy[i]) * 0.25;
+          ax[i] += ux * f + du; ay[i] += uy * f + dv;
+          ax[j] -= ux * f + du; ay[j] -= uy * f + dv;
+          return;
+        }
+      }
       if (d < TOUCH) {
         const f = (1 - d / TOUCH) * 0.55;
         ax[i] -= ux * f; ay[i] -= uy * f;
@@ -479,7 +654,7 @@ export class Sim {
   // come from all over the dish, so nothing is added.
   burst(px, py, want = 110) {
     const loose = [];
-    for (let i = 0; i < this.n; i++) if (!this.own[i]) loose.push(i);
+    for (let i = 0; i < this.n; i++) if (!this.own[i] && !this.wild[this.id[i]]) loose.push(i);
     const count = Math.min(want, Math.floor(loose.length * 0.4));
     const rng = this.noise;
     for (let k = 0; k < count; k++) {
@@ -508,6 +683,18 @@ export class Sim {
       this.flare[id] = Math.max(this.flare[id], w);
     }
     if (this.life) this.life.call(px, py, 1, 4);
+  }
+
+  // Which specks belong to something alive, for small pictures.
+  standOut() {
+    return Uint8Array.from({ length: this.n }, (_, i) => (this.own[i] || this.wild[this.id[i]] ? 1 : 0));
+  }
+
+  // How much work a step takes: about how many others each speck has to look at.
+  load() {
+    let sum = 0;
+    for (let c = 0; c < this.gx * this.gy; c++) sum += (this.cellStart[c + 1] - this.cellStart[c]) ** 2;
+    return (sum / Math.max(1, this.n)) * (this.modern ? 3 : 1);
   }
 
   // Average speed per species (for sound) and overall.

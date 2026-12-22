@@ -72,32 +72,75 @@ test('press and hold clears a space', async ({ page }) => {
   expect(after).toBeLessThan(before * 0.25);
 });
 
-test('every Mutate visibly changes creatures and says how', async ({ page }) => {
+// The point of Mutate: the animals on screen change. They are not swapped for others.
+test('every Mutate grows the same animals into a new shape, and says how', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('./');
   await ready(page);
   await page.waitForTimeout(600);
+  // Keep the very last frame before a change and the first one after it.
+  await page.evaluate(() => {
+    let before = null, code = window.__specks.code;
+    window.__change = null;
+    const look = () => {
+      const now = window.__specks.bodies();
+      if (window.__specks.code !== code) { code = window.__specks.code; window.__change = { before, after: now }; }
+      before = now;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   for (let k = 0; k < 5; k++) {
-    const old = await page.evaluate(() => ({ code: window.__specks.code, bodies: window.__specks.bodies() }));
+    await page.evaluate(() => { window.__change = null; });
     await page.click('#btn-mutate');
-    await page.waitForFunction((c) => window.__specks.code !== c, old.code, { timeout: 15000 });
-    const now = await page.evaluate(() => window.__specks.bodies());
-    const lit = now.filter((b) => b.glow > 0.5).length;
-    const was = new Map(old.bodies.map((b) => [b.num, b.N]));
-    const resized = now.filter((b) => was.has(b.num) && was.get(b.num) !== b.N).length;
-    console.log(await page.textContent('#toast'), `| ${lit} of ${now.length} creatures changed, ${resized} changed size`);
-    expect(lit).toBeGreaterThanOrEqual(Math.max(2, now.length * 0.15));
-    await expect(page.locator('#toast')).toHaveText(/ (became|grew|shrank|got|changed) /);
-    await page.waitForTimeout(700);
+    await page.waitForFunction(() => window.__change && window.__change.after.some((b) => b.growing), null, { timeout: 15000 });
+    const { before, after: now } = await page.evaluate(() => window.__change);
+    const was = new Map(before.map((b) => [b.num, b]));
+    const same = now.filter((b) => was.has(b.num) && was.get(b.num).line === b.line && was.get(b.num).plan === b.plan);
+    const growing = now.filter((b) => b.growing).length;
+    // Nobody jumps: each one is still where it was a moment ago.
+    const jumped = same.filter((b) => { const a = was.get(b.num), d = Math.hypot(a.x - b.x, a.y - b.y); return d > 0.06 && d < 0.8; }).length;
+    console.log(await page.textContent('#toast'), `| ${same.length} of ${now.length} are the same animals, ${growing} growing, ${jumped} jumped`);
+    expect(same.length).toBeGreaterThanOrEqual(now.length * 0.9);
+    expect(growing).toBeGreaterThanOrEqual(now.length * 0.9);
+    expect(jumped).toBe(0);
+    await expect(page.locator('#toast')).toHaveText(/\w+ \w+/);
+    // Growing takes a few seconds of dish time, which can run slow on a busy computer.
+    await page.waitForFunction(() => !window.__specks.bodies().some((b) => b.growing), null, { timeout: 30000 });
+    const later = await page.evaluate(() => window.__specks.bodies());
+    expect(later.length).toBeLessThanOrEqual(now.length + 5); // no burst of newcomers
   }
   expect(errors).toEqual([]);
 });
 
-test('Mutate brings creatures into a classic dish', async ({ page }) => {
+test('Mutate on an original dish shifts its rules and moves nothing in', async ({ page }) => {
   await page.goto('./#d=AQVGSA330kEXS0YO2ChRYSEW11cSJxthxjwh5L_0nuUucGJw8R2DOj7R-gAAug');
   await ready(page);
   await page.waitForTimeout(600);
+  const code = await page.evaluate(() => window.__specks.code);
   await page.click('#btn-mutate');
-  await page.waitForFunction(() => window.__specks.life && window.__specks.life.alive > 3, null, { timeout: 15000 });
+  await page.waitForFunction((c) => window.__specks.code !== c, code, { timeout: 15000 });
+  expect(await page.evaluate(() => window.__specks.life)).toBeNull();
   expect(await page.textContent('#name')).toContain('Vitrovora');
+});
+
+test('New gives different kinds of life, with wild specks in every dish', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('./');
+  await ready(page);
+  const plans = new Set();
+  let pure = 0, mixed = 0;
+  for (let k = 0; k < 10; k++) {
+    const old = await page.evaluate(() => window.__specks.code);
+    await page.click('#btn-new');
+    await page.waitForFunction((c) => window.__specks.code !== c, old, { timeout: 20000 });
+    const d = await page.evaluate(() => ({ life: !!window.__specks.life, wild: window.__specks.wilds, n: window.__specks.count, plans: window.__specks.bodies().map((b) => b.plan) }));
+    if (!d.life) { pure++; continue; }
+    mixed++;
+    expect(d.wild).toBeGreaterThan(d.n * 0.15);
+    d.plans.forEach((p) => plans.add(p));
+  }
+  console.log(`${mixed} mixed, ${pure} purely wild, ${plans.size} of 8 body plans seen`);
+  expect(plans.size).toBeGreaterThanOrEqual(6);
+  expect(errors).toEqual([]);
 });

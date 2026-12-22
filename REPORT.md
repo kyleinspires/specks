@@ -1,4 +1,4 @@
-# Specks: Round 3 report
+# Specks: Round 4 report
 
 ## 1. The link
 
@@ -6,53 +6,47 @@
 
 If you see the old version, close the page and open it again.
 
-## 2. What changed in round 3
+## 2. What changed in round 4
 
-- **Tapping does something.** A tap bursts out glowing food. Press on a creature to pick it up and carry it. Press and hold in open water to clear a space. Moving the mouse draws creatures in.
-- **Mutate is bold.** Each press changes two or three kinds of creature at once, and a message says what changed.
-- **Zoom.** Use the mouse wheel or pinch. Drag with the right mouse button or two fingers to move around.
-- **A bigger dish.** It has 2.25 times the area, with more specks and room for about twice as many creatures. Zoom out to see all of it.
-- **Updates arrive.** Browsers could keep showing the old version after an update. That is fixed.
+- **The first creatures are back.** Racers, spinners, cells, and blobs now live in every new dish, at full strength, next to the newer creatures. About one new dish in five is purely the original kind.
+- **Mutate now changes the animals on screen.** Nobody is swapped. Each one slowly grows into a slightly different body: longer, wider, another branch, new legs, a new habit. A message says what to look for. Press it again and again to push them further.
+- **New gives a completely different dish.** It avoids the body types you just saw.
+- **Many more kinds of body.** Three new types join the five old ones. One of them has no set shape. Its DNA holds growth rules, which make snowflakes, centipedes, vines, spiders, webs, and things without names.
+- **Creatures live in different ways.** There are eight habits: schooling, clinging together, flashing, laying trails, stinging, having litters, stirring whirlpools, and darting. Habits can evolve, appear, and vanish.
+- **Group behavior nobody scripted.** Each creature only reacts to what is near it. Schools, sticky colonies, trail roads, and flashing in step come out of that.
 
-## Round 2: creatures
+## 3. What happened to the originals
 
-You said there were only two kinds of life, still cells and straight-line racers. The old rules could not make more, because nothing held a shape together and nothing was ever born or died. So dishes now have real creatures.
+They were never erased, but round 2 hid them in My Collection and turned their rules down so far that they could not form in new dishes. That was a mistake. All 16 are in My Collection, under "The originals". The 16 dishes from round 2 are there too.
 
-- **More variety.** Five body plans: worms and fish, stars, jellies, rollers, and corals. Each creature grows from its own DNA, so no two dishes look alike.
-- **Bigger and more complex.** Bodies are up to 120 joined specks, with spines, ribs, legs, arms, tentacles, tails, and jaws.
-- **Real movement.** Nobody tells them how to swim. Muscles bend the body and the water pushes back.
-- **A food web.** Loose specks soak up light. Creatures eat them and grow from them. Hunters bite pieces off others. Torn tails grow back. The dead fall apart and feed the rest.
-- **Real evolution.** Well-fed creatures have children with small DNA changes. There is no score. When a new species takes hold, a message tells you, and the dish's link changes to include it.
-- **The Lab** lists who is alive right now.
+## 4. What was checked
 
-## 3. What was checked
+The section 8 checks pass in Chromium (Android size) and WebKit (iPhone size).
 
-All section 8 checks pass again, in Chromium (Android size) and WebKit (iPhone size).
+- **Mutate:** five presses in a row, in both browsers. Every creature was the same animal before and after, all of them were growing, and none jumped.
+- **New:** 50 living dishes out of 50, all different, in both browsers. Ten presses showed all eight body types.
+- **Group behavior:** measured with each habit on and off, in four dishes each. Flashing creatures were almost perfectly in step (0.97 out of 1, against 0.07 without). Schools faced the same way (about 0.57, against 0). Sticky kinds had over twice as many close neighbors. Trail layers reused their paths more.
+- **Speed:** 52 frames per second with 4,800 specks and the CPU slowed down 4 times. The goal is 45. Round 3 was faster, at 59.
+- **Old links:** ten old dishes run exactly as before, down to the last speck.
+- **First visit:** about 400 KB.
 
-- About 59 frames per second with 5,400 specks and the CPU slowed down 4 times. In a crowded dish, two minutes in, it was 53.
-- New gave 50 living dishes out of 50, all different, in both browsers.
-- The first visit downloads about 300 KB.
-- In round 2, six 5-minute test dishes all had 9 to 15 species at the end. They started with 4 or 5.
-- Old links and saved dishes run exactly as before. The 16 old founders are in My Collection, under "Classic dishes".
+## 5. What I could not check without a real phone
 
-## 4. What I could not check without a real phone
-
-- Speed on a real phone. The tests used this PC's graphics card.
-- How stirring and pushing creatures feels with a finger.
+- Speed on a real phone. The tests used this PC's graphics card. If a phone is slow, the dish uses fewer specks.
+- How it feels with a finger.
 - Video clips on an iPhone.
 
-## 5. Good to know
+## 6. Good to know
 
-- In 18 round 2 test runs, the first new species took 1 to 6 minutes to appear, most often about 3. Leave a dish running.
-- Links are longer now, because they carry the creatures' DNA.
-- Dishes saved before round 2 have no creatures and keep their old size. Tap New or Mutate to get creatures.
-- In round 2, the program files were missing from this folder. A Windows System Restore is the likely cause. I got them all back from git.
+- On a purely original dish, Mutate slowly shifts the rules. It no longer brings creatures in.
+- After Mutate, nobody has young for 12 seconds, so you can see the change.
+- Links are longer now, up to about 550 characters.
 
-## 6. What Kyle does next
+## 7. What Kyle does next
 
 1. Open the link on your phone and watch for a minute.
-2. Pinch in on one creature, then pinch out to see the whole dish. Tap to feed them.
-3. Tap **New** a few times.
-4. Tap **Mutate** and watch the bodies change.
-5. Leave one dish running for 5 minutes, then tap the flask to see who is alive.
+2. Pinch in on one creature, tap **Mutate**, and keep watching that same creature.
+3. Tap **Mutate** five more times, a few seconds apart.
+4. Tap **New** ten times and look for racers, schools, and flashing creatures.
+5. Open My Collection and scroll down to "The originals".
 6. Send me anything that feels wrong.

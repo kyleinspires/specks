@@ -7,7 +7,10 @@ import { evaluate } from '../../app/js/analyze.js';
 import { mulberry32 } from '../../app/js/rng.js';
 import { Sim } from '../../app/js/sim.js';
 import { FOUNDERS } from '../../app/js/founders.js';
-import { CLASSICS } from '../../app/js/classics.js';
+import { CLASSICS, FIRST_CREATURES } from '../../app/js/classics.js';
+import { readFileSync } from 'node:fs';
+import { randomLongDna, nudgeDna, lookGap, planOf, PLANS } from '../../app/js/creatures.js';
+import { fingerprint, FILE } from '../../tools/fingerprint.mjs';
 
 const dish = (g, count = 2000) => new Sim({ width: 0.7, height: 1.15, count, genes: g, seed: g.seed });
 
@@ -40,19 +43,21 @@ test('living genes -> link -> genes is exact, and links stay short', () => {
     const g = livingGenes(rng);
     const code = encodeGenes(g);
     assert.deepEqual(decodeGenes(code), g);
-    assert.ok(code.length < 360);
+    assert.ok(code.length < 560);
   }
 });
 
 test('old and new founders all open', () => {
-  for (const f of FOUNDERS) assert.ok(decodeGenes(f.code).c.length >= 4);
+  for (const f of FOUNDERS) assert.ok(decodeGenes(f.code).w && decodeGenes(f.code).c.length >= 2);
+  for (const f of FIRST_CREATURES) assert.ok(!decodeGenes(f.code).w && decodeGenes(f.code).c.length >= 4);
   for (const f of CLASSICS) assert.equal(decodeGenes(f.code).c.length, 0);
 });
 
 test('any DNA grows a sound body', () => {
   const rng = mulberry32(2);
   for (let i = 0; i < 3000; i++) {
-    const b = grow(randomDna(rng), 3 + (i % 6));
+    const b = grow(i % 3 ? randomLongDna(rng) : randomDna(rng), 3 + (i % 6));
+    assert.equal(new Set(b.keys).size, b.N, 'two pieces share a name');
     assert.ok(b.N >= 3 && b.N <= MAX_NODES);
     for (let s = 1; s < b.N; s++) assert.ok(b.parent[s] >= 0 && b.parent[s] < s && Number.isFinite(b.restX[s]) && b.len[s] > 0);
   }
@@ -65,7 +70,10 @@ test('a minute of life keeps its books straight, and creatures eat and breed', (
   assert.equal(sim.n, n);
   assert.ok(sim.life.stats.eaten > 100);
   assert.ok(sim.life.stats.born > 0);
-  assert.ok(sim.life.list.length >= 5);
+  assert.ok(sim.life.list.length >= 3);
+  let wild = 0;
+  for (let i = 0; i < sim.n; i++) if (sim.wild[sim.id[i]]) { wild++; assert.equal(sim.own[i], 0, 'a wild speck is in a body'); }
+  assert.ok(wild > sim.n * 0.15, 'wild specks last');
 });
 
 test('mutating, recoloring, resizing, and thinning a living dish is safe', () => {
@@ -74,7 +82,7 @@ test('mutating, recoloring, resizing, and thinning a living dish is safe', () =>
   const sim = dish(g);
   for (let k = 0; k < 12; k++) {
     g = k % 4 === 3 ? resizeSpecies(g, 3 + (k % 5), rng) : mutateGenes(g, rng);
-    sim.setGenes(g);
+    sim.setGenes(g, { slowly: k % 2 === 0 });
     checkBooks(sim);
     sim.setCount(k % 2 ? 1500 : 2200);
     sim.resize(0.6 + 0.02 * k, 1.2);
@@ -102,7 +110,9 @@ test('home dish drift also changes creatures, the same way every time', () => {
 });
 
 test('selection works: creatures that can not use food die out, the rest live on', () => {
-  const sim = dish(livingGenes(mulberry32(33)));
+  // The first dish with enough creatures to split into two fair groups.
+  let sim, seed = 33;
+  do sim = dish(livingGenes(mulberry32(seed++))); while (sim.life.list.length < 12);
   const unlucky = sim.life.list.filter((_, i) => i % 2 === 0);
   // Same bodies, same dish, but food and light do nothing for them.
   for (const c of unlucky) c.body = { ...c.body, traits: { ...c.body.traits, onTaste: 0, offTaste: 0, sun: 0, hunt: 0 } };
@@ -127,4 +137,30 @@ test('children differ a little from their parents', () => {
   let changed = 0;
   for (let i = 0; i < 100; i++) if (mutateDna(d, rng) !== d) changed++;
   assert.ok(changed > 80);
+});
+
+test('dishes from old links run exactly as they always did', () => {
+  for (const { code, print } of JSON.parse(readFileSync(FILE))) assert.equal(fingerprint(code), print, code.slice(0, 20));
+});
+
+test('a gentle mutation shows, but it is still the same animal', () => {
+  const rng = mulberry32(12);
+  for (let plan = 0; plan < PLANS.length; plan++) for (let i = 0; i < 40; i++) {
+    const d = randomLongDna(rng, plan), e = nudgeDna(d, 5, rng);
+    assert.equal(planOf(e), plan);
+    const gap = lookGap(d, e, 5);
+    assert.ok(gap > 0.03 && gap < 0.9, `${PLANS[plan]} ${gap}`);
+  }
+});
+
+test('Mutate reshapes the living, and replaces nobody', () => {
+  const g = livingGenes(mulberry32(21)), sim = dish(g, 2400);
+  for (let i = 0; i < 120; i++) sim.step(1 / 60);
+  const before = sim.life.list.slice(), bodies = before.map((c) => c.body);
+  sim.setGenes(mutateGenes(g, mulberry32(3)), { slowly: true });
+  assert.deepEqual(sim.life.list, before);
+  checkBooks(sim);
+  for (let i = 0; i < 240; i++) sim.step(1 / 60);
+  checkBooks(sim);
+  assert.ok(before.every((c, i) => !c.morph && c.body !== bodies[i]));
 });

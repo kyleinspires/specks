@@ -10,8 +10,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const imp = (p) => import(pathToFileURL(join(root, 'app/js', p)).href);
-const { livingGenes, encodeGenes, decodeGenes } = await imp('genes.js');
-const { evaluate, livingNote } = await imp('analyze.js');
+const { wildGenes, addCreatures, encodeGenes, decodeGenes } = await imp('genes.js');
+const { evaluate, isGood, livingNote } = await imp('analyze.js');
 const { Sim } = await imp('sim.js');
 const { speciesName } = await imp('names.js');
 const { mulberry32 } = await imp('rng.js');
@@ -25,15 +25,18 @@ function candidates() {
 }
 
 if (mode === 'search') {
-  // Quick test first, then a full-size minute of dish time. We want several
-  // kinds still alive, some of them large, and plenty of swimming.
+  // Quick tests first, then full-size dish time. We want several kinds still
+  // alive, different abilities, lively wild specks, and plenty of swimming.
   const seed = +(a1 || 1), N = +(a2 || 8), secs = +(a3 || 60);
   const rng = mulberry32(seed * 9973);
   const found = [];
-  for (let i = 0; i < N; i++) {
-    const g = livingGenes(rng);
-    if (evaluate(g).score < 0.6) continue;
-    const sim = new Sim({ width: 0.775, height: 1.55, count: 3000, genes: g, seed: g.seed });
+  const until = Date.now() + 50000; // stay under a minute
+  for (let i = 0; i < N && Date.now() < until; i++) {
+    const wild = wildGenes(rng, { maxSpecies: 6 });
+    if (!isGood(evaluate(wild, { steps: 240 }), 0.4)) continue;
+    const g = addCreatures(wild, rng), quick = evaluate(g);
+    if (quick.score < 0.65 || quick.load > 45) continue;
+    const sim = new Sim({ width: 1.16, height: 2.32, count: 4800, genes: g, seed: g.seed });
     let speed = 0, looks = 0, kinds = 0;
     for (let k = 1; k <= secs * 60; k++) {
       sim.step(1 / 60);
@@ -42,10 +45,10 @@ if (mode === 'search') {
       kinds += sim.life.census().length;
       speed += sim.life.list.reduce((a, c) => a + Math.hypot(c.vx, c.vy), 0) / sim.life.list.length;
     }
-    const plans = new Set(sim.life.list.map((c) => c.body.traits.plan)).size;
+    const plans = new Set(sim.life.list.map((c) => c.line)).size;
     const size = sim.life.list.reduce((a, c) => a + c.count, 0) / sim.life.list.length;
     kinds /= looks; speed /= looks;
-    found.push({ code: encodeGenes(g), note: livingNote(g), plans, kinds, speed, size, score: plans / 4 + Math.min(1, kinds / 5) + Math.min(1, speed / 0.06) + Math.min(1, size / 55) });
+    found.push({ code: encodeGenes(g), note: livingNote(g), plans, kinds, speed, size, score: plans / 4 + Math.min(1, kinds / 5) + Math.min(1, speed / 0.06) + quick.stir * 4 });
   }
   writeFileSync(join(outDir, `cand-${seed}.json`), JSON.stringify(found));
   console.log(`seed ${seed}: kept ${found.length} of ${N}, best ${Math.max(...found.map((f) => f.score)).toFixed(2)}`);

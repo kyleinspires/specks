@@ -4,12 +4,12 @@ import { CONFIG, SHORT_URL } from '../config.js';
 import { Sim, worldSizeForAspect } from './sim.js';
 import { createRenderer } from './render.js';
 import {
-  decodeGenes, encodeGenes, genesColors, cloneGenes, resizeSpecies, mutateGenes, driftGenes, livingGenes, addCreatures,
+  decodeGenes, encodeGenes, genesColors, cloneGenes, resizeSpecies, mutateGenes, driftGenes, livingGenes,
   MIN_SPECIES, MAX_SPECIES, BASE_SPECIES_LIMIT,
 } from './genes.js';
 import { speciesName } from './names.js';
 import { FOUNDERS } from './founders.js';
-import { CLASSICS } from './classics.js';
+import { CLASSICS, FIRST_CREATURES } from './classics.js';
 import { describeKind, describeChange } from './creatures.js';
 import { isUnlocked } from './entitlements.js';
 import * as store from './store.js';
@@ -26,6 +26,7 @@ const MIN_COUNT = 1000;
 // taller. Zoom 1 is the normal view, and zooming all the way out shows it all.
 const ROOM = 1.5;
 const ROOMY_COUNT = 5400;
+const MIXED_COUNT = 4800; // wild specks take more work to run
 const MAX_ZOOM = 8;
 const hasRoom = () => !!(app.genes && app.genes.c.length);
 const minZoom = () => (hasRoom() ? 1 / ROOM : 1);
@@ -84,17 +85,17 @@ async function ask(type, data = {}) {
     for (let t = 0; t < 20; t++) {
       const g = livingGenes(rng, { maxSpecies: data.extraSpecies ? MAX_SPECIES : BASE_SPECIES_LIMIT });
       const f = evaluate(g);
-      if (isGood(f, 0.3)) return { code: encodeGenes(g), features: f };
+      if (isGood(f, 0.25)) return { code: encodeGenes(g), features: f };
     }
     return null;
   }
   if (type === 'findMutant') {
-    const g = mutateGenes(addCreatures(decodeGenes(data.code)));
+    const g = mutateGenes(decodeGenes(data.code));
     return { code: encodeGenes(g), features: evaluate(g) };
   }
   if (type === 'preview') {
     const g = decodeGenes(data.code);
-    const f = evaluate(g, { count: g.c.length ? 1500 : 900, steps: data.steps || 300, keepPositions: true });
+    const f = evaluate(g, { count: g.w ? 2400 : g.c.length ? 1500 : 900, steps: data.steps || 300, keepPositions: true });
     return { features: f, positions: f.positions };
   }
   return null;
@@ -228,10 +229,12 @@ function setTitle(name, note) {
 }
 
 // Classic dishes are screen-sized. Dishes with creatures get more room and more specks.
-function fitRoom(was) {
-  const now = hasRoom();
-  if (was === now) return;
-  const k = now ? ROOMY_COUNT / BASE_COUNT : BASE_COUNT / ROOMY_COUNT;
+const usualCount = () => (!hasRoom() ? BASE_COUNT : app.genes.w ? MIXED_COUNT : ROOMY_COUNT);
+let usual = BASE_COUNT;
+function fitRoom() {
+  if (usual === usualCount()) return;
+  const k = usualCount() / usual;
+  usual = usualCount();
   app.targetCount = Math.max(500, Math.min(12000, Math.round((app.targetCount * k) / 100) * 100));
   app.count = Math.max(500, Math.min(app.targetCount, Math.round(app.count * k)));
   if (!sim) return;
@@ -241,12 +244,11 @@ function fitRoom(was) {
   view.zoom = Math.max(minZoom(), view.zoom);
 }
 
-function showDish(code, { features = null, note = null, reseed = true, isHome = false, bold = false } = {}) {
+function showDish(code, { features = null, note = null, reseed = true, isHome = false, slowly = false } = {}) {
   const g = decodeGenes(code);
   if (!g) return false;
-  const was = hasRoom();
   app.genes = g;
-  fitRoom(was);
+  fitRoom();
   app.code = code;
   app.name = speciesName(g);
   app.isHome = isHome;
@@ -258,7 +260,7 @@ function showDish(code, { features = null, note = null, reseed = true, isHome = 
     renderer.clearTrails = true;
     view.fadeIn = 0;
   } else {
-    sim.setGenes(g, { bold });
+    sim.setGenes(g, { slowly });
   }
   const knownNote = note || (features && features.note) || '';
   setTitle(app.name, knownNote);
@@ -272,7 +274,7 @@ function showDish(code, { features = null, note = null, reseed = true, isHome = 
 }
 
 function simSnapshot() {
-  return { x: sim.x, y: sim.y, sp: sim.sp, n: sim.n, W: sim.W, H: sim.H, own: sim.life ? sim.own : null };
+  return { x: sim.x, y: sim.y, sp: sim.sp, n: sim.n, W: sim.W, H: sim.H, own: sim.life ? sim.standOut() : null };
 }
 
 // ---------------- The frame loop ----------------
@@ -681,10 +683,10 @@ async function onMutate() {
       item = await withTimeout(ask('findMutant', { code: app.code }), 6000);
       setBusy('btn-mutate', false);
     }
-    if (!item || !item.code) item = { code: encodeGenes(mutateGenes(addCreatures(app.genes))) };
+    if (!item || !item.code) item = { code: encodeGenes(mutateGenes(app.genes)) };
     app.mutant = null;
     const old = app.genes;
-    showDish(item.code, { features: item.features, reseed: false, bold: true });
+    showDish(item.code, { features: item.features, reseed: false, slowly: true });
     toast(whatChanged(old, app.genes), null, 5200);
   } finally {
     app.busy = false;
@@ -693,10 +695,11 @@ async function onMutate() {
 
 // Say what a mutation did, so there is something to look for.
 function whatChanged(a, b) {
-  if (!a.c.length) return b.c.length ? 'Creatures have moved in!' : `Mutated. Generation ${b.gen}.`;
-  const lines = [];
-  b.c.forEach((d, k) => { if (a.c[k] && a.c[k].join() !== d.join()) lines.push(describeChange(a.c[k], d, b.n)); });
-  return `${[...new Set(lines)].join('. ')}.`;
+  if (!b.c.length) return `The specks feel each other a little differently now. Watch them shift. Generation ${b.gen + 1}.`;
+  const lines = b.c.map((d, k) => (a.c[k] ? describeChange(a.c[k], d, b.n) : ''));
+  // Everyone changes, but two things are enough to look for. Clear changes first.
+  const vague = (t) => /changed shape$/.test(t);
+  return `${[...new Set(lines.filter(Boolean))].sort((x, y) => vague(x) - vague(y)).slice(0, 2).join('. ')}.`;
 }
 
 function currentThumb() {
@@ -869,6 +872,7 @@ function renderCollection() {
 
   const showPack = isUnlocked('creaturePacks');
   fillPack('founders', showPack ? FOUNDERS : []);
+  fillPack('first', showPack ? FIRST_CREATURES : []);
   fillPack('classics', showPack ? CLASSICS : []);
 }
 
@@ -1263,7 +1267,7 @@ function init() {
   const startDish = pickStartDish();
   const g = decodeGenes(startDish.code);
   app.genes = g;
-  fitRoom(false);
+  fitRoom();
   const { W, H } = sizeCanvas();
   sim = new Sim({ width: W, height: H, count: app.count, genes: g, seed: g.seed });
   // A head start, so the first thing anyone sees is already alive.
@@ -1301,7 +1305,9 @@ function init() {
     sample(k = 50) { const out = []; for (let i = 0; i < k; i++) out.push(sim.x[i], sim.y[i]); return out; },
     shareLink: () => shareLink(app.code),
     base: new URL('.', import.meta.url).href,
-    bodies: () => (sim.life ? sim.life.list.map((c) => ({ num: c.num, line: c.line, x: c.x, y: c.y, N: c.body.N, count: c.count, glow: c.glow })) : []),
+    get wilds() { return sim.wilds; },
+    get genes() { return cloneGenes(app.genes); },
+    bodies: () => (sim.life ? sim.life.list.map((c) => ({ num: c.num, born: c.gen, bud: c.bud, growing: !!c.morph, plan: c.body.traits.plan, line: c.line, x: c.x, y: c.y, N: c.body.N, count: c.count, glow: c.glow })) : []),
     toScreen: (x, y) => {
       const k = (view.pxPerUnit / dpr) * view.zoom, near = (d, size) => d - Math.round(d / size) * size;
       return { x: cssW / 2 + near(x - view.centerX, sim.W) * k, y: cssH / 2 + near(y - view.centerY, sim.H) * k };

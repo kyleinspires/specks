@@ -115,6 +115,21 @@ void main() {
   o = vec4(max(c * uFade - uFloor, 0.0), 1.0);
 }`;
 
+// Scent trails: a faint glow where creatures have been laying them.
+const FS_SCENT = `#version 300 es
+precision mediump float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uWorld;
+uniform vec2 uCenter;
+uniform vec2 uSpan;       // how much of the world the screen shows
+uniform float uGain;
+out vec4 o;
+void main() {
+  vec2 at = uCenter + (vUv - 0.5) * vec2(uSpan.x, -uSpan.y);
+  o = vec4(texture(uTex, at / uWorld).rgb * uGain, 1.0);
+}`;
+
 const FS_SHOW = `#version 300 es
 precision mediump float;
 in vec2 vUv;
@@ -168,7 +183,7 @@ function program(gl, vs, fs) {
 // light has charged them up again. Specks in a body are bigger and brighter.
 function fillLook(sim, out) {
   const n = sim.n;
-  const { own, id, size, charge, flare } = sim;
+  const { own, id, size, charge, flare, wild } = sim;
   if (!sim.life) {
     for (let i = 0; i < n; i++) {
       const f = Math.max(0, flare[id[i]]);
@@ -183,7 +198,10 @@ function fillLook(sim, out) {
     if (own[i]) {
       const c = byNum[own[i]];
       out[i * 2] = 0.75 + 0.55 * size[k];
-      out[i * 2 + 1] = 0.95 + 0.7 * f + (c ? c.hurt * 0.8 + c.glow : 0);
+      out[i * 2 + 1] = 0.95 + 0.7 * f + (c ? c.hurt * 0.8 + c.glow * 0.8 + c.shine - (c.stun > 0 ? 0.65 : 0) : 0);
+    } else if (wild[k]) {
+      out[i * 2] = 1 + 0.5 * f; // as bright as in the first version
+      out[i * 2 + 1] = 0.95 + f;
     } else {
       const q = charge[k] < 1 ? charge[k] : 1;
       out[i * 2] = 0.62 + 0.2 * q + 0.6 * f;
@@ -203,6 +221,8 @@ export class GLRenderer {
     this.progHalo = program(gl, VS_PARTICLE, FS_HALO);
     this.progCore = program(gl, VS_PARTICLE, FS_CORE);
     this.progFlesh = program(gl, VS_FLESH, FS_FLESH);
+    this.progScent = program(gl, VS_QUAD, FS_SCENT);
+    this.scentTex = null;
     this.progFade = program(gl, VS_QUAD, FS_FADE);
     this.progShow = program(gl, VS_QUAD, FS_SHOW);
     this.vao = gl.createVertexArray();
@@ -311,6 +331,34 @@ export class GLRenderer {
     return k / 8;
   }
 
+  // Paint the trail map into a small picture. Returns false if there are no trails.
+  _scent(sim) {
+    const m = sim.life && sim.life.scent;
+    if (!m || !m.live.some((v) => v)) return false;
+    const gl = this.gl, px = this.scentData && this.scentData.length === m.size * 4 ? this.scentData : (this.scentData = new Uint8Array(m.size * 4));
+    for (let i = 0; i < m.size; i++) {
+      let r = 0, g = 0, b = 0;
+      for (let l = 0; l < m.lines; l++) {
+        if (!m.live[l]) continue;
+        const v = m.data[l * m.size + i];
+        if (v < 0.004) continue;
+        const k = (v / (v + 0.7)) * 255, c = m.colors[l] * 3;
+        r += this.colors[c] * k; g += this.colors[c + 1] * k; b += this.colors[c + 2] * k;
+      }
+      px[i * 4] = Math.min(255, r); px[i * 4 + 1] = Math.min(255, g); px[i * 4 + 2] = Math.min(255, b); px[i * 4 + 3] = 255;
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    if (!this.scentTex) {
+      this.scentTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.scentTex);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.scentTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.gx, m.gy, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return true;
+  }
+
   // view: { centerX, centerY, zoom, pxPerUnit, fadeIn, dt }
   draw(sim, view) {
     const gl = this.gl;
@@ -359,6 +407,17 @@ export class GLRenderer {
     const core = Math.max(2.2, view.speckSize * ppu);
     const halo = core * 4.2;
     const energy = view.glow;
+    if (this._scent(sim)) {
+      const s = this.progScent;
+      gl.useProgram(s.p);
+      gl.uniform1i(s.u.uTex, 0);
+      gl.uniform2f(s.u.uWorld, sim.W, sim.H);
+      gl.uniform2f(s.u.uCenter, view.centerX, view.centerY);
+      gl.uniform2f(s.u.uSpan, this.w / ppu, this.h / ppu);
+      gl.uniform1f(s.u.uGain, 0.3 * (1 - view.trail));
+      gl.bindVertexArray(this.quadVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     if (bones) {
       const f = this.progFlesh;
       gl.bindVertexArray(this.fleshVao);

@@ -79,3 +79,49 @@ export const POOL = [
   '7+kXLJkeooP6vxgjH7alJ5W7upZsc9UKnz2Tc3HKSzQ', // frond, 115 specks
   '9Pu3ZaJx6nQJrxsqJHOQieUNpFcCXPOZaIjJQy022DE', // frond, 115 specks
 ];
+
+// The same for the newer body plans, with long DNA (60 numbers).
+export const LONG_POOL = [
+  'sFUfpX+6C8v1M5ky6FdAEHaMW8jDCT7Q/40I63bOiTZEZXF6B3BwgvYET16LXzeDxl8nh9u1WXkMFDkg', // free, 16 specks
+  'sK2Xx+tajmK4GP0IXJjZosC7n6MMh+YBc9hwcBSnGDcPXUkBcx5sbe78EBLr7zdGL7SeWd9uK38vBjR6', // free, 15 specks
+  'sKl/qsP+Xm8JdXgU6cH0AK0iaBv+zpx8xMBccVZEfaJdIZCDYGsFJktd/qV2gnNb8zWgMeHQZ74zgufs', // free, 69 specks
+  'sI4l82Q8/QuAtBPOKHXFNyWcCgQZ4jx4yLgjAhcOsnqLQkaHRzU2KOYGwqy9Fy4974NWwSfkhePPpxzc', // free, 53 specks
+  'sLupo67V83S78WRwyGH5lVtz/AY7r2GOWV3QTgNOr314WHkzNVQPOrz+YSjH+r+ZcbGKN6ujk3OaMqFq', // free, 65 specks
+  'sHJPsKuMnCE3CJ7VFUPUHxYa6EA8QzdltAsrm4+cYaODWCkOFo0SB+4ufntBNyEVmAZd9/X6xLV4Yv91', // free, 57 specks
+  'sNy1OebmFhFUHrUAOObnqmb22YVyrySzvZNkAux4+/5GWhyETG9IYubrLY2v986wwX4pSY65a4V13cgY', // free, 85 specks
+  'sD1zukBotHTvOlX2waYyR0Po7/sqddRnxwwa3bmRAtWtR2A1kDSCN2jcdAvD43QmW+11phSxO+5mftnE', // free, 41 specks
+  'sE6tWFDIqTqlvG/hT4ABqxsBCQfvafSe5AE+0LBdwT1RAosoUkWdAMeaxhGkm4BErdc+ylgPoKlyHsLf', // free, 118 specks
+  'sLaEwSWg6S5Yl3Ym0NotadzmawpoLsPJJSoQ8Up6LK+CEQYTgWF2ec03BQRLWfJ7wj12bcnQ8EVRiY01', // free, 101 specks
+  'sP4v6PGhQYOEFFDRm+YPfync74aPqxIbuJETwv9HTe4PEw0PIYa5gKianW60WzLdzU1d34IzCrEDxIIF', // free, 67 specks
+  'sEiRJsiftshYGEsi8DpMwHJ+ekDfQzijy8v3eOzdLGYdNRcRPmcnLvmolxwq/tQrg+yMyjGsNBwjTSIT', // free, 31 specks
+  'sGg8by2Gugc473v8HKb7HWQG0KkhvNeC1rUJt4zOPNkuGyVuIkUuLd5dFUczPb+bcbpwc617lJLvmCH5', // free, 111 specks
+  'sMSPK/o46XmaaK8yDFFwWM8BZAkeYKpqH1WbFs6kcYU0en4hEiQyZOcYZ4tzphboDJh6PZy5TmAw2O0G', // free, 115 specks
+  '0GSces6BuzdlVdXbKu0SK/egawdQ6u4TlHnfiymly1tQhFVPekadNc5KN+usk7yJOxiz4hum9qVlbHej', // clump, 31 specks
+  '1O8DLaV5+JfyJyp1/Pq237OUohBY9pVuSkEf63xD/fx9UQlKKAhUI1XPXmNP55Yg/+wPYBC52iPN7HDX', // clump, 61 specks
+  '0GizyMHoz8VkKTOJr9XT+8e71wioCMQtMhXa+fceBYBhURo6IURMI9T4EC3jKMzBsrS6Z4svHC3WDOcw', // clump, 31 specks
+  '0HzgOOc4M7Ja8xSC4oGgA9k66DJXiXH0/0RoN9tvxKeDGFuJfUdPFohLuHes1VC/UEE45nigd35XUghq', // clump, 36 specks
+  '0E//Gjfdtqb+mB4Q+tJa1sSjf1C6Q2v46lY6L7bX6bdkhWo+OFtJEVLryoJUlhzI2x/I1F+HWi6uaM3u', // clump, 26 specks
+  'yMuFYMw/AQjx2z4juuiHY80WTmjfpNJIUO5lcG9mRqIiiHcXF2MbAGZdk9XEFPh6UaCLf7Mo6Zzh181a', // clump, 53 specks
+  '0MtLlTIqEe+Nng68OcCCt+3NT3LECG01IVK438v0uEl3LAwgexmgJZb1TSpE/sHlFsiemuipCgJUFhmu', // clump, 53 specks
+  '0EdUg/AjlDYhRa2xm55LT+UXoCk9gqViEQHbjlJHmaFlPC8EUXkTZ8eDJRqoH241aS/oSSHHanGh8KGS', // clump, 24 specks
+  '0Mi4ebpYH1I4TYwtmO4fTPV6xbER0AwUT9bpcz1IaWt/dUUgZylVbrhkqRAuPI5jFTCnRDUmscUIFRM0', // clump, 52 specks
+  '0Icu1UA8hxMCtSByksTUrO89ICwZqx8ItIzMc9xP3C2Pd08EBoskbrEO7R6LaAha2RIQ9WS3LhJGNFn4', // clump, 38 specks
+  '0M3qJ//OF/Eyf4g14s+KBXsOzil5Bpkpdy9/pWpqOZhRPGg6A2RWHVnvaFwiIwIexHR7HxR4P6YA/f2H', // clump, 53 specks
+  '0OupvT7q6r/ZHAZleYVa2ekXAmbyKInydQcUtUZjPUouVw8ZRYsjkDl5isZO6zEcNZb8rcV6pu5Rf9rX', // clump, 60 specks
+  '0GScoOyBZmBlKa/bKt4MK9KgawdQ6v0TlJrfiymlskZQelVej0aOO/9XN+aseZqoOyDN4hi+9pF8bHej', // clump, 31 specks
+  '0FzgMec4M7Ja8xSC4oGgA/E66DIiiXH0/0RoN9tvxKdZGOOJfUdPFohLuHes1XWrUFA45nigdx5XUvVq', // clump, 29 specks
+  '/KSNEmM0HwgDS0IENr7fXalpMfSefVFNKHihDj9gnYIUVINYagQwSqmR4rQvDgOGTBykblg0cgQ1n6tI', // mite, 7 specks
+  '6/JTnXKco4+vd/oeRNuIIkIg/ciVxxJ3+Mouye1ztBJNegkxARc5NnC8lwOsw6S69j6U5g4iA8CqizQ0', // mite, 11 specks
+  '8MYSsr+Q66HKkrwrjPTsJ+QhPbjFUvOWjfYDf/JuDkoVYSY8u2ZZSh809BeBIAXZbKdm6xIKmiQePfdi', // mite, 12 specks
+  '8KI0B8GtRy1jfYKtwOWnYjKcJM6rblPfHsFhv2+uc1U6QgIUUwZvXkhlXYz7TV6atx1c3Sz+sLwj+3Ej', // mite, 7 specks
+  '4r92/O9QEpAbdcLZErz0pTjbaC0675Sz3Px0WZKq83llPESLJAaKeoiSldUW/Nif/qTFf0P/Y2HVo7WK', // mite, 8 specks
+  '6hr46uJTGOqQm8hP0d7EXOUOurOTuylnvLBE476FA2lLUnAbMHlAOzVjWMmvr1fenWMCCnb3jp66Ezj8', // mite, 5 specks
+  '8OhALX/iZsuMw9Dp7ajq6Q8rD/GGMo5Yy4uU7VTI+/todhMZBmOHSYHC8EKnUNVPGLk2Y5zAkmiZf92V', // mite, 11 specks
+  '8IhHDF3VcvnSYfQwpoetM6mBFdyAOBWDxDAqajspldVgZR8zOhJKi4BJGmFk0cL48uiS00TFvyp5oiO5', // mite, 9 specks
+  '8DejbagkHnehinQU9++XNGmbNjmxxeUMwfl4IQ9pisQYNV03e5EokeECjSx/TckS2WXIbWbAzC7tja0P', // mite, 5 specks
+  '8MqGPRy5QVsYkW+d57L+C9o1Vgfp8s8pAWUE4PwOvxOCZR4je3BtGIXfHs/DyKkkNkm170etiLuUW/fB', // mite, 8 specks
+  '8O9YD5iycYlpkpKJWcjPaySQcODEqaYDLoJLTQbge7ocXQMaSDg5EAFfMnkjPuDEuijdrualnWZbdiS5', // mite, 11 specks
+  '8P+MquIMER7PDaU5a6koa9HzPfhOuXZCguV5uRMSNuIfOA5aEi8gbReDemCW7Ogic4MTYURTVYKM4Hma', // mite, 9 specks
+  '8NwTpRb5CET0MzxDsF/4Q1H4k4UFANtt58Pe70/v6LxXGIqPNUEkZyamxMr700AhHTaul/dR/DahnpUY', // mite, 8 specks
+  '8FpZpgeHPgtpspIh5tl+PARE/YD04nXSM2iOPkXcJC+JJGBVED0+FHgswWyv027EQ3hj6H+HpzW0kY57', // mite, 6 specks
+];

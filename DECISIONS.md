@@ -48,3 +48,17 @@ Small choices made without asking, one line each.
 - Zoom goes from the whole dish up to 8 times. The right mouse button moves the view, because the left one stirs.
 - Double tap no longer resets the zoom. It got in the way of tapping quickly to feed.
 - Code files now live in a folder named after the version. Before this, a browser could keep showing the old version after an update.
+
+## Round 4: the originals return, Mutate grows, and creatures live differently
+
+- New dishes hold three kinds of life: dim food specks, bright wild specks, and creatures. Wild specks follow the first version's rules at full strength, so racers, spinners, cells, and blobs form again. Half of all new dishes descend from one of the 16 originals.
+- About one new dish in five is purely wild, with no creatures, exactly like the first version.
+- A wild blob that gets too crowded loses its grip and splits. This looks alive, and it stops huge lumps from slowing phones. Pure wild dishes do not have this rule, so old links run as before.
+- Mutate never swaps creatures. Every kind on screen changes a little, and each animal eases into its new body over about three seconds. New pieces bud out, and lost pieces drop off. Nobody has young for 12 seconds after, so newcomers do not hide the change.
+- On a purely wild dish, Mutate slowly shifts the rules. It no longer brings creatures in.
+- Three new body types: "free" (grown from rules, with no set shape), "clump" (packed cells, like an amoeba), and "mite" (tiny and many).
+- Eight abilities, each a gene that can evolve: school, glue, flash, trail, sting, litter, whirl, dash. Each kind in a new dish starts with one or two that no other kind there has.
+- Creatures also feel each other's colors, using the same attraction grid as the specks.
+- Flashing is slow (about once in three seconds) and soft, to stay safe for people sensitive to flicker.
+- Links have a third version for these dishes, up to about 550 characters. Both older kinds still open, and a test proves they run exactly as before.
+- Nothing was removed. The 16 originals and the 16 round 2 founders are both in My Collection.

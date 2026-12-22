@@ -5,9 +5,13 @@
 //   node tools/make-pool.mjs live <round> <seed> <secs>  let them compete in one dish
 //   node tools/make-pool.mjs pick [per plan]             keep a varied set of survivors
 // Run the screen steps side by side, then many live steps, then pick.
+// The newer body plans (5 to 7) have their own steps, in mixed dishes:
+//   node tools/make-pool.mjs screen <plan 5-7> <tries>
+//   node tools/make-pool.mjs mixed <seed> <secs>
+//   node tools/make-pool.mjs pick-mixed [per plan]
 import { writeFileSync, readFileSync, readdirSync, mkdirSync } from 'node:fs';
-import { randomDna, dnaDistance, planOf, grow, traits, MAX_NODES, PLANS } from '../app/js/creatures.js';
-import { randomGenes } from '../app/js/genes.js';
+import { randomDna, randomLongDna, dnaDistance, grow, traits, MAX_NODES, PLANS } from '../app/js/creatures.js';
+import { randomGenes, livingGenes } from '../app/js/genes.js';
 import { mulberry32 } from '../app/js/rng.js';
 import { Sim } from '../app/js/sim.js';
 import { swim } from './swim-test.mjs';
@@ -37,9 +41,9 @@ function varied(list, count, gap = 0) {
 if (mode === 'screen') {
   const plan = +a, rng = mulberry32(plan * 977 + 5), found = [];
   for (let k = 0; k < +b; k++) {
-    const dna = randomDna(rng, plan);
+    const dna = plan > 4 ? randomLongDna(rng, plan) : randomDna(rng, plan);
     const body = grow(dna, 5);
-    if (body.N < 14 || body.N >= MAX_NODES) continue; // too small, or cut short
+    if (body.N < (plan === 7 ? 4 : 14) || body.N >= MAX_NODES) continue; // too small, or cut short
     const s = swim(dna, { secs: 3 });
     // Corals may stay put. Everyone else has to get somewhere.
     if (s.fwd < (plan === 4 ? -0.01 : 0.006) || s.worst > 1.6) continue;
@@ -66,6 +70,31 @@ if (mode === 'screen') {
   });
   writeFileSync(`${dir}/r${round}-${seed}.json`, JSON.stringify(keep));
   console.log(`round ${round} seed ${seed}:`, keep.map((k) => `${PLANS[k.plan]}${k.N}g${k.gen}`).join(' '));
+} else if (mode === 'mixed') {
+  // Several of the same body plan share a dish, so only the able ones last.
+  const seed = +a, rng = mulberry32(seed * 4241 + 9), plan = 5 + (seed % 3);
+  const own = read(new RegExp(`^r0-${plan}\\.`));
+  const g = livingGenes(rng);
+  g.w = [90, 130];
+  g.c = Array.from({ length: 5 }, () => own[Math.floor(rng() * own.length)].dna);
+  const sim = new Sim({ width: 0.9, height: 1.5, count: 2400, genes: g, seed });
+  for (let i = 0; i < +b * 60; i++) sim.step(1 / 60);
+  const keep = sim.life.census().filter((s) => s.sample.body.traits.plan === plan && s.count >= 2 && s.sample.body.N < MAX_NODES)
+    .map((s) => ({ dna: s.sample.dna, plan, N: s.sample.body.N, gen: s.gen, score: Math.min(1, s.gen / 3) * 0.7 + Math.min(1, s.count / 8) }));
+  writeFileSync(`${dir}/m1-${seed}.json`, JSON.stringify(keep));
+  console.log(`mixed ${seed}:`, keep.map((k) => `${PLANS[k.plan]}${k.N}g${k.gen}`).join(' '));
+} else if (mode === 'pick-mixed') {
+  const all = read(/^m1-/), lines = [];
+  for (let p = 5; p < 8; p++) {
+    const own = all.filter((k) => k.plan === p), keep = varied(own, +(a || 16), 0.12);
+    console.log(PLANS[p], `${own.length} survivors, kept ${keep.length}, sizes`, keep.map((k) => k.N).join(' '));
+    for (const k of keep) lines.push(`  '${Buffer.from(k.dna).toString('base64').replace(/=+$/, '')}', // ${PLANS[p]}, ${k.N} specks`);
+  }
+  const old = readFileSync('app/js/pool.js', 'utf8');
+  writeFileSync('app/js/pool.js', `${old.slice(0, old.indexOf('export const LONG_POOL'))}export const LONG_POOL = [
+${lines.join('\n')}
+];
+`);
 } else if (mode === 'pick') {
   const all = read(/^r[1-9]-/);
   const lines = [];

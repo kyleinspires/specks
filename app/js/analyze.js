@@ -14,7 +14,37 @@ const DT = 1 / 60;
 const LIVING_COUNT = 1500;
 
 export function evaluate(genes, opts = {}) {
-  return genes.c.length ? evaluateLiving(genes, opts) : evaluatePlain(genes, opts);
+  return genes.w ? evaluateMixed(genes, opts) : genes.c.length ? evaluateLiving(genes, opts) : evaluatePlain(genes, opts);
+}
+
+const HEAVY = 60; // busier dishes than this would be slow on a phone (see Sim.load)
+
+// Wild specks and creatures together: both have to be up to something.
+function evaluateMixed(genes, { count = 2400, steps = 240, keepPositions = false } = {}) {
+  const side = Math.sqrt(count / 2000);
+  const sim = new Sim({ width: side, height: side, count, genes, seed: genes.seed }), life = sim.life;
+  let speed = 0, seen = 0, stir = 0, looks = 0, load = 0;
+  for (let s = 1; s <= steps; s++) {
+    sim.step(DT);
+    if (s <= steps * 0.4 || s % 12) continue;
+    for (const c of life.list) { speed += Math.hypot(c.vx, c.vy); seen++; }
+    let sum = 0, loose = 0;
+    for (let i = 0; i < sim.n; i++) if (sim.wild[sim.id[i]]) { sum += Math.hypot(sim.vx[i], sim.vy[i]); loose++; }
+    stir += loose ? sum / loose : 0;
+    load = Math.max(load, sim.load());
+    looks++;
+  }
+  const lines = new Set(life.list.map((c) => c.line)).size;
+  const f = {
+    living: true, creatures: life.list.length, kinds: life.census().length, lines, load,
+    speed: seen ? speed / seen : 0, stir: stir / looks, eaten: life.stats.eaten / count,
+  };
+  f.score = clamp01(f.creatures / 5) * clamp01(lines / Math.min(3, genes.c.length)) * (0.5 * clamp01((f.speed - 0.004) / 0.025) + 0.5 * clamp01((f.stir - 0.03) / 0.09));
+  f.verdict = f.creatures < 2 ? 'gas' : f.speed < 0.004 && f.stir < 0.03 ? 'frozen' : load > HEAVY * 1.5 ? 'lump' : 'alive';
+  if (load > HEAVY) f.score *= 0.3;
+  f.note = livingNote(genes);
+  if (keepPositions) f.positions = snapshot(sim);
+  return f;
 }
 
 // A dish with creatures: are several kinds alive, moving, and eating?
@@ -49,7 +79,7 @@ function evaluateLiving(genes, { count = LIVING_COUNT, steps = 200, keepPosition
 export function snapshot(sim) {
   const n = sim.n;
   const p = { x: sim.x.slice(0, n), y: sim.y.slice(0, n), sp: sim.sp.slice(0, n), W: sim.W, H: sim.H, n };
-  if (sim.life) p.own = sim.own.slice(0, n);
+  if (sim.life) p.own = sim.standOut();
   return p;
 }
 
